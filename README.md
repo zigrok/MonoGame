@@ -78,8 +78,8 @@ git submodule update --init
 ### Browser (WebGL2)
 
 The Emscripten toolchain comes from the pinned .NET `wasm-tools` workload — **never a global
-emsdk**. The verified toolchain is .NET SDK **10.0.103**, **wasm-tools 10.0.110** and its Emscripten
-**3.1.56 / pack 10.0.10**; SDL3 is pinned to **3.4.16**. Initialise the `sdl3`, `faudio`, `stb` and
+emsdk**. The browser build pins .NET SDK **10.0.405**, the **wasm-tools 10.0.405** workload set and Emscripten
+**3.1.56 / pack 10.0.16**; SDL3 is pinned to **3.4.16**. Initialise the `sdl3`, `faudio`, `stb` and
 `spirv-cross` submodules first.
 
 ```sh

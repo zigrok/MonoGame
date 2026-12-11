@@ -7,8 +7,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  DotnetVersion: 10.0.103
-  XCodeVersion: 26.2
+  DotnetVersion: 10.0.405
+  XCodeVersion: 27.2
   
 jobs:
   build:
@@ -128,10 +128,8 @@ jobs:
           xcode-version: '${{ env.XCodeVersion }}'
 
       - name: Accept the Xcode installed on the host
-        # The 10.0.103 macOS workload recommends Xcode 26.2; the runner Mac has 27.1 and only that. The check compares
-        # major.minor, and MGCB Editor still bundles with the newer Xcode, so tell MSBuild the mismatch is intentional
-        # (ValidateXcodeVersion is the documented switch on the _ValidateXcodeVersion target). The pin above stays for
-        # the hosted legs, where 26.2 is available.
+        # The self-hosted runner uses the installed Xcode. The workload checks the exact
+        # major.minor, so tell MSBuild that a mismatch on this runner is intentional.
         if: vars.TRACE_CI_RUNNERS == 'self-hosted' && runner.os == 'macOS'
         run: echo "ValidateXcodeVersion=false" >> "$GITHUB_ENV"
 
@@ -591,8 +589,7 @@ jobs:
           xcode-version: '${{ env.XCodeVersion }}'
 
       - name: Accept the Xcode installed on the host
-        # Same as in the build job: the template tests build the iOS app with the host's Xcode 27.1, while the 10.0.103
-        # macOS workload recommends 26.2.
+        # Like the build job, the template tests use the self-hosted runner's installed Xcode.
         if: vars.TRACE_CI_RUNNERS == 'self-hosted' && runner.os == 'macOS'
         run: echo "ValidateXcodeVersion=false" >> "$GITHUB_ENV"
 
