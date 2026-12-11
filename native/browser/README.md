@@ -7,8 +7,8 @@ WebAssembly module. There are no pthreads or SDL2 ports.
 
 ## Reproducible build
 
-The verified toolchain is .NET SDK **10.0.103**, **wasm-tools 10.0.110**, and its
-Emscripten **3.1.56 / pack 10.0.10**. Do not substitute a global emsdk. SDL3 is pinned
+The browser build pins .NET SDK **10.0.405**, **wasm-tools** workload set **10.0.405**,
+and Emscripten **3.1.56 / pack 10.0.16**. Do not substitute a global emsdk. SDL3 is pinned
 to stable **3.4.16**, `fa2c02bb6e21974a89ea9824bc53c9932abe5f9c`.
 The script supports macOS arm64 and Linux x64 workload layouts; only macOS arm64 has
 been validated. Override `DOTNET_ROOT` when the installation is not `/usr/local/share/dotnet`.
