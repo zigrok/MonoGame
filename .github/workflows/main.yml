@@ -8,7 +8,7 @@ concurrency:
 
 env:
   DotnetVersion: 10.0.405
-  XCodeVersion: 26.2
+  XCodeVersion: 27.2
   
 jobs:
   build:
