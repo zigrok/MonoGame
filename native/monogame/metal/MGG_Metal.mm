@@ -30,6 +30,7 @@
 #include <cstring>
 #include <cstdint>
 #include <vector>
+#include "MGMetalDrawableQueue.h"
 #include <unordered_map>
 #include <string>
 
@@ -215,6 +216,11 @@ struct MGG_GraphicsDevice
     SDL_Window* window = nullptr;
     SDL_MetalView metalView = nullptr;
     CAMetalLayer* layer = nil;
+    bool boundedAcquisition = false;
+    MGMetalDrawableQueue drawables;
+    id<MTLTexture> fallbackColor = nil;
+    bool usingFallback = false;
+    uint64_t deferredFrames = 0;
     MTLPixelFormat backbufferFormat = MTLPixelFormatBGRA8Unorm; // CAMetalLayer requires BGRA
     MTLPixelFormat backbufferDepthFormat = MTLPixelFormatInvalid;
     int backbufferWidth = 0, backbufferHeight = 0;
@@ -516,6 +522,8 @@ void MGG_GraphicsDevice_Destroy(MGG_GraphicsDevice* device)
         [cb waitUntilCompleted];
     }
 
+    if (device->boundedAcquisition && getenv("MG_METAL_PACING_STATS"))
+        MGMTL_Log("[metal-pacing] frames=%llu withoutDrawable=%llu", device->frame, device->deferredFrames);
     device->pipelines.clear();
     device->layer = nil;
     if (device->metalView) { SDL_Metal_DestroyView(device->metalView); device->metalView = nullptr; }
@@ -578,6 +586,8 @@ static void MGMTL_CreateBackbufferAuxTargets(MGG_GraphicsDevice* device)
 {
     device->backbufferDepth = nil;
     device->backbufferMsaa = nil;
+    device->fallbackColor = nil;
+    device->usingFallback = false;
     device->backbufferColorInitialized = false;
     device->backbufferDepthInitialized = false;
     device->backbufferStencilInitialized = false;
@@ -690,6 +700,7 @@ void MGG_GraphicsDevice_ResizeSwapchain(MGG_GraphicsDevice* device, void* native
 
     if (device->layer == nil || sdlWindow != device->window)
     {
+        device->drawables.Reset();
         device->window = sdlWindow;
         if (device->metalView) { SDL_Metal_DestroyView(device->metalView); device->metalView = nullptr; }
         device->metalView = SDL_Metal_CreateView(sdlWindow);
@@ -756,6 +767,7 @@ static void MGMTL_PrepareNextFrame(MGG_GraphicsDevice* device)
     // Present commit instead (see MGG_GraphicsDevice_Present).
     device->commandBuffer = [device->queue commandBuffer];
     device->drawable = nil;
+    device->usingFallback = false;
     device->encoder = nil;
     device->backbufferColorInitialized = false;
     device->backbufferDepthInitialized = false;
@@ -786,8 +798,23 @@ static void MGMTL_PrepareNextFrame(MGG_GraphicsDevice* device)
     MGMTL_MarkAllDirty(device);
 }
 
+// Opt-in for fixed-rate hosts. Keep the normal blocking swapchain for
+// applications that rely on nextDrawable for their only frame limiter.
+MG_EXPORT void MGG_GraphicsDevice_EnableBoundedMetalAcquisition(MGG_GraphicsDevice* device)
+{
+    device->boundedAcquisition = true;
+}
+
+static bool MGMTL_CanPrefetch(MGG_GraphicsDevice* device)
+{
+    // Bootstrap and hidden captures retain synchronous first-frame semantics.
+    return device->boundedAcquisition && device->frame != 0 && device->window &&
+        (SDL_GetWindowFlags(device->window) & SDL_WINDOW_HIDDEN) == 0;
+}
+
 mgint MGG_GraphicsDevice_BeginFrame(MGG_GraphicsDevice* device)
 {
+    if (MGMTL_CanPrefetch(device)) device->drawables.Request(device->layer);
     // Real per-frame setup happens in Present -> PrepareNextFrame (mirrors the DX12 backend).
     return device->begin_frame_index;
 }
@@ -822,17 +849,42 @@ static id<MTLTexture> MGMTL_AcquireBackbufferColor(MGG_GraphicsDevice* device, _
     // Make sure the drawable + depth/MSAA aux match the current window size before we render (handles a
     // fullscreen/resize that happened since this frame began).
     MGMTL_SyncBackbufferSize(device);
-    if (device->drawable == nil)
+    if (device->drawable == nil && !device->usingFallback)
     {
-        device->drawable = [device->layer nextDrawable];
+        if (!MGMTL_CanPrefetch(device))
+        {
+            device->drawables.Reset();
+            device->drawable = [device->layer nextDrawable];
+        }
+        else
+        {
+            // During window transitions the compositor can retain all three
+            // surfaces for up to a second. Allow a short wait once per frame.
+            device->drawables.Request(device->layer);
+            device->drawable = device->drawables.Take(device->backbufferWidth, device->backbufferHeight,
+                dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_MSEC));
+            if (device->drawable == nil)
+            {
+                if (device->fallbackColor == nil)
+                {
+                    MTLTextureDescriptor* desc = [MTLTextureDescriptor
+                        texture2DDescriptorWithPixelFormat:device->backbufferFormat
+                        width:device->backbufferWidth height:device->backbufferHeight mipmapped:NO];
+                    desc.storageMode = MTLStorageModePrivate;
+                    desc.usage = MTLTextureUsageRenderTarget;
+                    device->fallbackColor = [device->mtlDevice newTextureWithDescriptor:desc];
+                }
+                device->usingFallback = true;
+            }
+        }
         device->backbufferColorInitialized = false;
         device->backbufferDepthInitialized = false;
         device->backbufferStencilInitialized = false;
     }
-    if (device->drawable == nil)
-        return nil;
+    id<MTLTexture> color = device->usingFallback ? device->fallbackColor : device->drawable.texture;
+    if (color == nil) return nil;
 
-    if (device->validateDrawableSize)
+    if (device->drawable && device->validateDrawableSize)
     {
         CGSize backingSize = MGMTL_GetLiveBackingSize(device);
         if ((int)device->drawable.texture.width != (int)backingSize.width ||
@@ -844,10 +896,10 @@ static id<MTLTexture> MGMTL_AcquireBackbufferColor(MGG_GraphicsDevice* device, _
 
     if (device->multiSampleCount > 1)
     {
-        resolveOut = device->drawable.texture;
+        resolveOut = color;
         return device->backbufferMsaa;
     }
-    return device->drawable.texture;
+    return color;
 }
 
 static bool MGMTL_EnsureEncoder(MGG_GraphicsDevice* device)
@@ -999,6 +1051,27 @@ void MGG_GraphicsDevice_Present(MGG_GraphicsDevice* device, mgint currentFrame, 
             MGMTL_EndEncoder(device);
     }
 
+    if (device->usingFallback && device->fallbackColor != nil)
+    {
+        // If a drawable arrived during encoding, present the complete frame.
+        // Otherwise let the next tick render fresh content rather than queuing
+        // stale frames behind a blocked compositor.
+        device->drawables.Request(device->layer);
+        device->drawable = device->drawables.Take(device->backbufferWidth, device->backbufferHeight, DISPATCH_TIME_NOW);
+        if (device->drawable != nil)
+        {
+            id<MTLBlitCommandEncoder> blit = [device->commandBuffer blitCommandEncoder];
+            [blit copyFromTexture:device->fallbackColor toTexture:device->drawable.texture];
+            [blit endEncoding];
+        }
+        else
+        {
+            if (!device->deferredFrames && getenv("MG_METAL_PACING_STATS"))
+                MGMTL_Log("[metal-pacing] first unavailable frame=%llu", device->frame);
+            device->deferredFrames++;
+        }
+    }
+
     // Diagnostics: copy the about-to-be-presented backbuffer into a staging buffer and scan it for
     // magenta / no-draw in the command buffer's completion handler (async — no CPU stall, so timing
     // isn't perturbed). Catches the transient countdown-start magenta flash with full context.
@@ -1120,13 +1193,13 @@ void MGG_GraphicsDevice_GetBackBufferData(MGG_GraphicsDevice* device, mgint x, m
                                           void* data, mgint count, mgint dataBytes)
 {
     // Ensure the backbuffer has actually been drawn before reading it back.
-    if (device->drawable == nil || device->clearColor || device->clearDepth || device->clearStencil)
+    if ((!device->usingFallback && device->drawable == nil) || device->clearColor || device->clearDepth || device->clearStencil)
     {
         if (!MGMTL_EnsureEncoder(device))
             return;
     }
     MGMTL_EndEncoder(device);
-    id<MTLTexture> src = device->drawable ? device->drawable.texture : nil;
+    id<MTLTexture> src = device->usingFallback ? device->fallbackColor : device->drawable.texture;
     if (src == nil) return;
 
     const int bpp = 4;
