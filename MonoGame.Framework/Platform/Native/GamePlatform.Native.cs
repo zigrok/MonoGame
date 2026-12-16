@@ -19,7 +19,7 @@ partial class GamePlatform
 
 class NativeGamePlatform : GamePlatform
 {
-    private static readonly bool IsMacOS = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+    internal static readonly bool IsMacOS = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
 
     internal unsafe MGP_Platform* Handle;
 

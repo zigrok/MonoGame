@@ -581,6 +581,10 @@ namespace Microsoft.Xna.Framework
         private Stopwatch _gameTimer;
         private long _previousTicks = 0;
         private int _updateFrameLag;
+#if NATIVE
+        private readonly bool _paceFixedDraws =
+            AppContext.TryGetSwitch("MonoGame.Native.PaceFixedStepDraws", out var enabled) && enabled;
+#endif
 
         /// <summary>
         /// Run one iteration of the game loop.
@@ -633,6 +637,12 @@ namespace Microsoft.Xna.Framework
                 // We only have a precision timer on Windows, so other platforms may still overshoot
 #if WINDOWS && !DESKTOPGL
                 MonoGame.Framework.Utilities.TimerHelper.SleepForNoMoreThan(sleepTime);
+#elif NATIVE
+                // Native macOS otherwise polls Stopwatch for the entire idle
+                // portion of the frame. Leave time for scheduler coalescing
+                // and recheck the original deadline after every coarse wait.
+                if (sleepTime >= 4.0 && NativeGamePlatform.IsMacOS)
+                    System.Threading.Thread.Sleep(Math.Min(8, (int)sleepTime - 3));
 #elif DESKTOPGL || ANDROID || IOS
                 if (sleepTime >= 2.0)
                     System.Threading.Thread.Sleep(1);
@@ -699,6 +709,17 @@ namespace Microsoft.Xna.Framework
                 _suppressDraw = false;
             else
             {
+#if NATIVE
+                // Reserve a small, fixed part of the frame for Update. Anchor
+                // Draw to the same clock so short input/UI variations do not
+                // move the whole render pass. Late frames draw immediately.
+                if (_paceFixedDraws && waitForNextFrame && IsFixedTimeStep && !_gameTime.IsRunningSlowly)
+                {
+                    long phase = Math.Min(TargetElapsedTime.Ticks / 64, TimeSpan.TicksPerMillisecond / 4);
+                    long deadline = _previousTicks - _accumulatedElapsedTime.Ticks + phase;
+                    while (_gameTimer.Elapsed.Ticks < deadline) { }
+                }
+#endif
                 DoDraw(_gameTime);
             }
 
