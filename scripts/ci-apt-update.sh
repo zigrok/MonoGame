@@ -34,8 +34,10 @@ apt_options=(
 )
 
 if ! "${elevate[@]}" apt-get "${apt_options[@]}" update; then
-    printf 'Ubuntu index refresh failed; retrying the signed security pocket through the archive mirror.\n' >&2
-    find "$apt_sources" -type f -exec sed -i 's@https://security\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' {} +
+    snapshot=$(date -u -d yesterday +%Y%m%dT000000Z)
+    printf 'Ubuntu index refresh failed; retrying with signed snapshot %s.\n' "$snapshot" >&2
+    find "$apt_sources" -type f -exec sed -Ei \
+        "s@https://([[:alnum:].-]*archive\.ubuntu\.com|security\.ubuntu\.com)/ubuntu@https://snapshot.ubuntu.com/ubuntu/$snapshot@g" {} +
     "${elevate[@]}" apt-get "${apt_options[@]}" update
 fi
 

@@ -245,7 +245,7 @@ jobs:
       - name: Install SDL3 deps on Linux
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y --no-install-recommends \
+          bash scripts/ci-apt-update.sh -y --no-install-recommends \
             libasound2-dev libpulse-dev libaudio-dev libjack-jackd2-dev libsndio-dev libsamplerate0-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
             libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
