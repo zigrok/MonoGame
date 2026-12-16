@@ -581,6 +581,10 @@ namespace Microsoft.Xna.Framework
         private Stopwatch _gameTimer;
         private long _previousTicks = 0;
         private int _updateFrameLag;
+#if NATIVE
+        private readonly bool _paceFixedDraws =
+            AppContext.TryGetSwitch("MonoGame.Native.PaceFixedStepDraws", out var enabled) && enabled;
+#endif
 
         /// <summary>
         /// Run one iteration of the game loop.
@@ -705,6 +709,17 @@ namespace Microsoft.Xna.Framework
                 _suppressDraw = false;
             else
             {
+#if NATIVE
+                // Reserve a small, fixed part of the frame for Update. Anchor
+                // Draw to the same clock so short input/UI variations do not
+                // move the whole render pass. Late frames draw immediately.
+                if (_paceFixedDraws && waitForNextFrame && IsFixedTimeStep && !_gameTime.IsRunningSlowly)
+                {
+                    long phase = Math.Min(TargetElapsedTime.Ticks / 64, TimeSpan.TicksPerMillisecond / 4);
+                    long deadline = _previousTicks - _accumulatedElapsedTime.Ticks + phase;
+                    while (_gameTimer.Elapsed.Ticks < deadline) { }
+                }
+#endif
                 DoDraw(_gameTime);
             }
 

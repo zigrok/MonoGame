@@ -22,16 +22,20 @@ internal unsafe partial class NativeSdl3SmokeTest
     public void MetalBackbuffer_BoundedAcquisitionPreservesPixels(int samples)
     {
         const string option = "MonoGame.Metal.BoundedDrawableAcquisition";
+        const string cadence = "MonoGame.Native.PaceFixedStepDraws";
         System.AppContext.TryGetSwitch(option, out var previous);
+        System.AppContext.TryGetSwitch(cadence, out var previousCadence);
         try
         {
             System.AppContext.SetSwitch(option, true);
+            System.AppContext.SetSwitch(cadence, true);
             using var game = new BackbufferPreservationGame(samples) { FramesToRun = 4 };
             game.Run();
             Assert.That(game.VerifiedFrames, Is.EqualTo(4));
         }
         finally
         {
+            System.AppContext.SetSwitch(cadence, previousCadence);
             System.AppContext.SetSwitch(option, previous);
         }
     }
