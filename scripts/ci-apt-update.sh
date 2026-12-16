@@ -25,7 +25,20 @@ elevate=()
 if [[ "$EUID" != 0 ]]; then
     elevate=(sudo)
 fi
-"${elevate[@]}" apt-get \
-    -o "Dir::Etc::SourceList=$apt_sources/sources.list" \
-    -o "Dir::Etc::SourceParts=$apt_sources/sources.list.d" \
-    -o Acquire::Retries=3 update
+apt_options=(
+    -o "Dir::Etc::SourceList=$apt_sources/sources.list"
+    -o "Dir::Etc::SourceParts=$apt_sources/sources.list.d"
+    -o Acquire::Retries=3
+    -o Acquire::http::No-Cache=true
+    -o Acquire::https::No-Cache=true
+)
+
+if ! "${elevate[@]}" apt-get "${apt_options[@]}" update; then
+    printf 'Ubuntu index refresh failed; retrying the signed security pocket through the archive mirror.\n' >&2
+    find "$apt_sources" -type f -exec sed -i 's@https://security\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' {} +
+    "${elevate[@]}" apt-get "${apt_options[@]}" update
+fi
+
+if (( $# > 0 )); then
+    "${elevate[@]}" apt-get "${apt_options[@]}" install "$@"
+fi
