@@ -17,12 +17,36 @@ internal unsafe partial class NativeSdl3SmokeTest
         Assert.That(game.VerifiedFrames, Is.EqualTo(2));
     }
 
+    [TestCase(0)]
+    [TestCase(4)]
+    public void MetalBackbuffer_BoundedAcquisitionPreservesPixels(int samples)
+    {
+        const string option = "MonoGame.Metal.BoundedDrawableAcquisition";
+        const string cadence = "MonoGame.Native.PaceFixedStepDraws";
+        System.AppContext.TryGetSwitch(option, out var previous);
+        System.AppContext.TryGetSwitch(cadence, out var previousCadence);
+        try
+        {
+            System.AppContext.SetSwitch(option, true);
+            System.AppContext.SetSwitch(cadence, true);
+            using var game = new BackbufferPreservationGame(samples) { FramesToRun = 4 };
+            game.Run();
+            Assert.That(game.VerifiedFrames, Is.EqualTo(4));
+        }
+        finally
+        {
+            System.AppContext.SetSwitch(cadence, previousCadence);
+            System.AppContext.SetSwitch(option, previous);
+        }
+    }
+
     private sealed class BackbufferPreservationGame : Game
     {
         private SpriteBatch _batch;
         private Texture2D _pixel;
         private RenderTarget2D _target;
         public int VerifiedFrames { get; private set; }
+        public int FramesToRun { get; init; }
 
         public BackbufferPreservationGame(int samples)
         {
@@ -106,7 +130,7 @@ internal unsafe partial class NativeSdl3SmokeTest
             GraphicsDevice.Clear(ClearOptions.Stencil, Color.Magenta, 1, 0);
             DrawBlock(0, Color.Blue, testStencil);
             AssertPixels(Color.Blue, Color.Green, Color.Yellow, Color.Yellow);
-            VerifiedFrames++;
+            if (++VerifiedFrames == FramesToRun) Exit();
         }
 
         private void DrawBlock(int x, Color color, DepthStencilState depthStencil = null, float depth = 0)

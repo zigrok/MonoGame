@@ -231,6 +231,9 @@ internal static unsafe partial class MGG
         int multiSampleCount,
         int syncInterval);
 
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_GraphicsDevice_EnableBoundedMetalAcquisition", ExactSpelling = true)]
+    public static extern void GraphicsDevice_EnableBoundedMetalAcquisition(MGG_GraphicsDevice* device);
+
     [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_GraphicsDevice_GetBackBufferSize", ExactSpelling = true)]
     public static extern void GraphicsDevice_GetBackBufferSize(MGG_GraphicsDevice* device, out int width, out int height);
 
