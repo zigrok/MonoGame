@@ -145,7 +145,7 @@ jobs:
       - name: Build Premake5
         if: runner.os == 'Linux' && runner.arch == 'ARM64'
         run: |
-          sudo apt-get update
+          bash scripts/ci-apt-update.sh
           sudo apt-get install -y --no-install-recommends uuid-dev
           git clone https://github.com/premake/premake-core.git ${GITHUB_WORKSPACE}/premake-core
           cd ${GITHUB_WORKSPACE}/premake-core
@@ -158,7 +158,7 @@ jobs:
         # key and the mgfxc prefix script).
         if: vars.TRACE_CI_RUNNERS == 'self-hosted' && runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          bash scripts/ci-apt-update.sh
           sudo apt-get install -y --no-install-recommends pkg-config wget gnupg ca-certificates
 
       - name: Install Vulkan SDK
@@ -213,7 +213,7 @@ jobs:
           sudo mkdir -pm755 /etc/apt/keyrings
           sudo wget -q -O /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key
           sudo wget -q -NP /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/ubuntu/dists/noble/winehq-noble.sources
-          sudo apt-get update
+          bash scripts/ci-apt-update.sh
           sudo apt-get install -y --no-install-recommends winehq-stable p7zip-full curl
           # WineHQ 11 ships the unified wow64 `wine` binary only; `wine64` is the pre-11 split layout and does not exist.
           wine --version
@@ -528,7 +528,7 @@ jobs:
         # the virtual display the DesktopGL and Vulkan artifacts need. The hosted image already ships them.
         if: vars.TRACE_CI_RUNNERS == 'self-hosted' && runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          bash scripts/ci-apt-update.sh
           sudo apt-get install -y --no-install-recommends \
             libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libgles2 \
             mesa-vulkan-drivers libvulkan1 \
@@ -553,7 +553,7 @@ jobs:
       - name: Install Linux Native smoke dependencies
         if: runner.environment == 'github-hosted' && matrix.platform == 'linux' && runner.arch == 'X64'
         run: |
-          sudo apt-get update
+          bash scripts/ci-apt-update.sh
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers xvfb xauth
 
       - name: Update Homebrew
