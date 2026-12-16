@@ -633,6 +633,12 @@ namespace Microsoft.Xna.Framework
                 // We only have a precision timer on Windows, so other platforms may still overshoot
 #if WINDOWS && !DESKTOPGL
                 MonoGame.Framework.Utilities.TimerHelper.SleepForNoMoreThan(sleepTime);
+#elif NATIVE
+                // Native macOS otherwise polls Stopwatch for the entire idle
+                // portion of the frame. Leave time for scheduler coalescing
+                // and recheck the original deadline after every coarse wait.
+                if (sleepTime >= 4.0 && NativeGamePlatform.IsMacOS)
+                    System.Threading.Thread.Sleep(Math.Min(8, (int)sleepTime - 3));
 #elif DESKTOPGL || ANDROID || IOS
                 if (sleepTime >= 2.0)
                     System.Threading.Thread.Sleep(1);
