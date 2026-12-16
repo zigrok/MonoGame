@@ -239,13 +239,10 @@ jobs:
           fi
           echo "WINEPREFIX=$HOME/.winemonogame" >> "$GITHUB_ENV"
 
-      - name: Install Fonts
-        uses: monogame/monogame-actions/install-fonts@v1
-        
       - name: Install SDL3 deps on Linux
         if: runner.os == 'Linux'
         run: |
-          bash scripts/ci-apt-update.sh -y --no-install-recommends \
+          bash scripts/ci-install-fonts.sh --no-install-recommends \
             libasound2-dev libpulse-dev libaudio-dev libjack-jackd2-dev libsndio-dev libsamplerate0-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
             libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
@@ -525,7 +522,7 @@ jobs:
         # the virtual display the DesktopGL and Vulkan artifacts need. The hosted image already ships them.
         if: vars.TRACE_CI_RUNNERS == 'self-hosted' && runner.os == 'Linux'
         run: |
-          bash scripts/ci-apt-update.sh -y --no-install-recommends \
+          bash scripts/ci-install-fonts.sh --no-install-recommends \
             libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libgles2 \
             mesa-vulkan-drivers libvulkan1 \
             xvfb xauth \
@@ -574,8 +571,9 @@ jobs:
         if: runner.environment == 'github-hosted'
         uses: monogame/monogame-actions/install-wine@v1.0.3
 
-      - name: Install Fonts
-        uses: monogame/monogame-actions/install-fonts@v1
+      - name: Install fonts on Linux
+        if: runner.environment == 'github-hosted' && runner.os == 'Linux'
+        run: bash scripts/ci-install-fonts.sh
 
       - name: Pin xcode version
         uses: maxim-lobanov/setup-xcode@v1
