@@ -51,7 +51,13 @@ namespace Microsoft.Xna.Framework
             game.Services.AddService (typeof(UIViewController), _viewController);
             Window = new iOSGameWindow (_viewController);
 
-            _mainWindow.Add (_viewController.View);
+            // A scene host attaches the window to its UIWindowScene and makes
+            // it visible before Game.Run so UIKit initializes the GL view once.
+            // Legacy hosts need the view attached immediately for GL setup.
+            if (AppContext.TryGetSwitch("MonoGame.iOS.SceneManagedWindow", out var sceneManaged) && sceneManaged)
+                _mainWindow.RootViewController = _viewController;
+            else
+                _mainWindow.Add (_viewController.View);
 
             _viewController.InterfaceOrientationChanged += ViewController_InterfaceOrientationChanged;
 
@@ -138,7 +144,8 @@ namespace Microsoft.Xna.Framework
             // In iOS 8+ we need to set the root view controller *after* Window MakeKey
             // This ensures that the viewController's supported interface orientations
             // will be respected at launch
-            _mainWindow.RootViewController = _viewController;
+            if (_mainWindow.RootViewController != _viewController)
+                _mainWindow.RootViewController = _viewController;
 
             BeginObservingUIApplication();
 
