@@ -13,8 +13,8 @@ env:
 jobs:
   build:
     name: build-${{ matrix.platform }}
-    # TRACE_CI_RUNNERS picks GitHub-hosted runners (unset) or the local fleet (`self-hosted`); see
-    # docs/self-hosted-runners.md in Trace Arena. Under the flag the legs the local fleet can host exist: the Windows VM on the
+    # TRACE_CI_RUNNERS picks GitHub-hosted runners (unset) or the local fleet (`self-hosted`).
+    # The local fleet includes the Windows VM on the
     # Linux server, the native x64 Linux server and the macOS machine. The arm64 Linux pool is a 1.5 GB container that cannot build
     # the native runtime, so that leg stays hosted-only. Hosted CI keeps all four legs.
     runs-on: ${{ vars.TRACE_CI_RUNNERS == 'self-hosted' && (matrix.platform == 'windows' && fromJSON('["self-hosted","Windows","X64"]') || matrix.platform == 'macos' && fromJSON('["self-hosted","macOS","ARM64"]') || fromJSON('["self-hosted","Linux","X64","yiazmat-linux-x64-native"]')) || (matrix.platform == 'windows' && 'windows-latest' || matrix.platform == 'macos' && 'macos-latest' || matrix.platform == 'linux-arm' && 'ubuntu-24.04-arm' || 'ubuntu-latest') }}
@@ -178,7 +178,7 @@ jobs:
 
       - name: Use the Vulkan SDK installed on the host
         # The action runs the LunarG installer through sudo, and the self-hosted Mac has no passwordless sudo. The SDK is
-        # unpacked under ~/VulkanSDK instead (host prerequisite, docs/self-hosted-runners.md in Trace Arena): the LunarG
+        # unpacked under ~/VulkanSDK instead (host prerequisite): the LunarG
         # package puts it in <version>/macOS, next to an installer `Releases` folder that has no include/ or lib/.
         if: runner.os == 'macos' && vars.TRACE_CI_RUNNERS == 'self-hosted'
         run: |
@@ -718,7 +718,7 @@ jobs:
       - name: Run Vulkan GraphicsDevice Tests
         # The Vulkan backend is not test-clean on either local leg yet, and neither failure is a runner problem. On the
         # Linux container the suite dies with SIGSEGV (drawing to a render target is the known Linux crash, upstream
-        # MonoGame #9217; Trace Arena's docs/desktopvk-maturity.md tracks it). On the Mac it runs, but 60 of the 467 tests
+        # MonoGame #9217). On the Mac it runs, but 60 of the 467 tests
         # fail their reference-image comparison: the checked-in references were captured on DirectX/OpenGL and MoltenVK
         # does not reproduce them closely enough (all of them sprite/text/shader visuals plus the back buffer readback
         # checks). Both legs still run the non-visual Vulkan tests below.

@@ -8,7 +8,7 @@ and project references change.
 
 Date: 2026-07-29
 
-Commands used from the Trace Arena repo root:
+Commands run from a parent project with this fork checked out under `third_party/MonoGame`:
 
 ```bash
 rg -n --hidden \
