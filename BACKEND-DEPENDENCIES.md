@@ -16,9 +16,9 @@ name, so game code and libraries (Myra, FontStashSharp, ...) bind to them withou
 | **Native — desktopmetal** (macOS) | `MonoGame.Framework.Native` + `libmgruntime` | **SDL2 or SDL3** (static, MGP) | **Metal** (MGG), direct `CAMetalLayer`; runtime SPIR-V→MSL | **FAudio** (MGA) |
 | **Native — windowsdx** (Windows/Xbox) | `MonoGame.Framework.Native` + `libmgruntime` | **SDL2 or SDL3** (static, MGP) | **Direct3D 12** (MGG) | **XAudio** (MGA) |
 
-Trace Arena exposes these as `Backend=DesktopGL`, `DesktopVK`, `DesktopMetal`, and `WindowsDX12`.
-Its default is DesktopMetal on macOS and DesktopGL elsewhere. Native builds can carry both SDL
-runtime variants; Trace selects one at launch, with DesktopMetal and WindowsDX12 preferring SDL3.
+A consuming project can expose these as `Backend=DesktopGL`, `DesktopVK`, `DesktopMetal`, and `WindowsDX12`.
+One possible default is DesktopMetal on macOS and DesktopGL elsewhere. Native builds can carry both SDL
+runtime variants and select one at launch, for example SDL3 for DesktopMetal and WindowsDX12.
 
 The native `libmgruntime` is modular: **MGP** = platform (windowing/input, `sdl/MGP_sdl.cpp`),
 **MGG** = graphics (`vulkan/MGG_Vulkan.cpp`, `metal/MGG_Metal.mm`, or
@@ -31,7 +31,7 @@ with **VMA**. Metal translates the existing Vulkan-profile SPIR-V effects to MSL
 
 ```mermaid
 flowchart TD
-    App["Game code<br/>(e.g. Trace Arena)"] --> API
+    App["Game code"] --> API
 
   API["<b>MonoGame.Framework</b><br/>managed XNA-style API<br/>(one assembly identity)"]
 
@@ -107,7 +107,7 @@ flowchart TD
   (`Platform/SDL/*.cs`, `Sdl.*`), with no `libmgruntime` in between.
 - **SDL2 vs SDL3** — DesktopGL remains SDL2-only. Native premake defaults to SDL3; `--sdl=2` selects
   the fallback. SDL3 uses canonical artifact paths while SDL2 emits a separate `*-sdl2` runtime, and
-  both variants share the same guarded MGP sources. Trace copies both available libraries and chooses
+  both variants share the same guarded MGP sources. The example host copies both available libraries and chooses
   at launch: DesktopMetal and WindowsDX12 default to SDL3, while DesktopVK currently defaults to SDL2.
   The managed `MonoGame.Framework.Native` assembly is identical for both.
 - **Native Metal (macOS)** — `desktopmetal` obtains a `CAMetalLayer` from SDL and talks to Metal
