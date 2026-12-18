@@ -107,7 +107,7 @@ flowchart TD
   (`Platform/SDL/*.cs`, `Sdl.*`), with no `libmgruntime` in between.
 - **SDL2 vs SDL3** — DesktopGL remains SDL2-only. Native premake defaults to SDL3; `--sdl=2` selects
   the fallback. SDL3 uses canonical artifact paths while SDL2 emits a separate `*-sdl2` runtime, and
-  both variants share the same guarded MGP sources. Trace copies both available libraries and chooses
+  both variants share the same guarded MGP sources. The example host copies both available libraries and chooses
   at launch: DesktopMetal and WindowsDX12 default to SDL3, while DesktopVK currently defaults to SDL2.
   The managed `MonoGame.Framework.Native` assembly is identical for both.
 - **Native Metal (macOS)** — `desktopmetal` obtains a `CAMetalLayer` from SDL and talks to Metal
