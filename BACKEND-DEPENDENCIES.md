@@ -16,9 +16,9 @@ name, so game code and libraries (Myra, FontStashSharp, ...) bind to them withou
 | **Native — desktopmetal** (macOS) | `MonoGame.Framework.Native` + `libmgruntime` | **SDL2 or SDL3** (static, MGP) | **Metal** (MGG), direct `CAMetalLayer`; runtime SPIR-V→MSL | **FAudio** (MGA) |
 | **Native — windowsdx** (Windows/Xbox) | `MonoGame.Framework.Native` + `libmgruntime` | **SDL2 or SDL3** (static, MGP) | **Direct3D 12** (MGG) | **XAudio** (MGA) |
 
-Trace Arena exposes these as `Backend=DesktopGL`, `DesktopVK`, `DesktopMetal`, and `WindowsDX12`.
-Its default is DesktopMetal on macOS and DesktopGL elsewhere. Native builds can carry both SDL
-runtime variants; Trace selects one at launch, with DesktopMetal and WindowsDX12 preferring SDL3.
+A consuming project can expose these as `Backend=DesktopGL`, `DesktopVK`, `DesktopMetal`, and `WindowsDX12`.
+One possible default is DesktopMetal on macOS and DesktopGL elsewhere. Native builds can carry both SDL
+runtime variants and select one at launch, for example SDL3 for DesktopMetal and WindowsDX12.
 
 The native `libmgruntime` is modular: **MGP** = platform (windowing/input, `sdl/MGP_sdl.cpp`),
 **MGG** = graphics (`vulkan/MGG_Vulkan.cpp`, `metal/MGG_Metal.mm`, or
@@ -31,7 +31,7 @@ with **VMA**. Metal translates the existing Vulkan-profile SPIR-V effects to MSL
 
 ```mermaid
 flowchart TD
-    App["Game code<br/>(e.g. Trace Arena)"] --> API
+    App["Game code"] --> API
 
   API["<b>MonoGame.Framework</b><br/>managed XNA-style API<br/>(one assembly identity)"]
 
