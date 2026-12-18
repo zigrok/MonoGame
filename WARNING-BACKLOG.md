@@ -138,11 +138,11 @@ annotate its override-supplied destination `Type` with the required constructor 
 
 - [x] Focused content-pipeline analyzer build passes with `-p:NoWarn=` and SDK analyzers enabled.
 - [x] `MonoGame.Tools.Tests` passes (322 total: 319 passed, 3 skipped).
-- [x] The Trace downstream solution builds cleanly and all 914 tests pass against the fork.
+- [x] The downstream solution builds cleanly and all 914 tests pass against the fork.
 - [x] The `netstandard2.1` native framework target builds with the trim/AOT contracts and exact-read behavior intact.
 - [x] Touched NuGet packages pack without warnings; content-pipeline XML docs and dependency metadata were inspected.
 - [x] Runtime/platform cleanup has backend-specific validation results recorded.
-- [x] The Trace `native-runtime-metal-sdl3` prerequisite packs mgfxc, generates Vulkan shaders, and links the native runtime without warnings.
+- [x] The downstream `native-runtime-metal-sdl3` prerequisite packs mgfxc, generates Vulkan shaders, and links the native runtime without warnings.
 - [x] Re-run the suppression inventory and update the headline counts in this document.
 
 ## Focused analyzer diagnostic breakdown
@@ -151,11 +151,11 @@ No diagnostics remain in the focused analyzer build. XML documentation, nullable
 diagnostics are all zero.
 
 The DesktopGL content/editor builds and the `netstandard2.1` native framework build pass, and the
-downstream Trace solution builds and passes all tests. The unsuppressed macOS editor build passes
+downstream solution builds and passes all tests. The unsuppressed macOS editor build passes
 for both `osx-x64` and `osx-arm64`, and the generated Apple Silicon app launches with a populated
 MGCB Editor window. The unsuppressed `net10.0-android` framework build passes with zero warnings
 using Android API 36 and the workload-provisioned Microsoft OpenJDK 17. A device or emulator was
-not required for this compile-time warning validation. The Trace `native-runtime-metal-sdl3`
+not required for this compile-time warning validation. The downstream `native-runtime-metal-sdl3`
 prerequisite also passes without warnings, including Cake startup, mgfxc pack/publish, Vulkan
 shader generation, Premake generation, and the modern macOS linker.
 
