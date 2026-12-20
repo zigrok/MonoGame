@@ -275,30 +275,22 @@ namespace Microsoft.Xna.Framework
 
 		private void ViewController_InterfaceOrientationChanged (object sender, EventArgs e)
 		{
-			var orientation = CurrentOrientation;
+            // UIKit can rotate the scene while attaching its window, before
+            // Game.Run creates a device. Creation reads the window orientation
+            // and synchronizes the touch panel, so no reset is needed then.
+            var gdm = Game.Services.GetService(typeof(IGraphicsDeviceManager)) as GraphicsDeviceManager;
+            var presentParams = gdm?.GraphicsDevice?.PresentationParameters;
+            if (presentParams == null)
+                return;
 
-			// FIXME: The presentation parameters for the GraphicsDevice should
-			//        be managed by the GraphicsDevice itself.  Not by
-			//        iOSGamePlatform.
-			var gdm = (GraphicsDeviceManager) Game.Services.GetService (typeof (IGraphicsDeviceManager));
-
+            var orientation = CurrentOrientation;
             TouchPanel.DisplayOrientation = orientation;
+            presentParams.BackBufferWidth = gdm.PreferredBackBufferWidth;
+            presentParams.BackBufferHeight = gdm.PreferredBackBufferHeight;
+            presentParams.DisplayOrientation = orientation;
 
-			if (gdm != null)
-			{	
-
-				var presentParams = gdm.GraphicsDevice.PresentationParameters;
-				presentParams.BackBufferWidth = gdm.PreferredBackBufferWidth;
-				presentParams.BackBufferHeight = gdm.PreferredBackBufferHeight;
-
-				presentParams.DisplayOrientation = orientation;
-
-                // Recalculate our views.
-                ViewController.View.LayoutSubviews();
-				
-                gdm.ApplyChanges();
-			}
-			
+            ViewController.View.LayoutSubviews();
+            gdm.ApplyChanges();
 		}
 
 		public override void BeginScreenDeviceChange (bool willBeFullScreen)
