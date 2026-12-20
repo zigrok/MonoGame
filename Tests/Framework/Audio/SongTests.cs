@@ -5,8 +5,9 @@
 #if VULKAN || DIRECTX12
 
 using System;
-using System.Diagnostics;
 using System.IO;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Audio;
 using NUnit.Framework;
 using Microsoft.Xna.Framework.Media;
 
@@ -20,27 +21,35 @@ namespace MonoGame.Tests.Audio
         {
             Assert.AreEqual(3.0f, song.Duration.TotalSeconds, 0.01f);
 
-            var stopWatch = Stopwatch.StartNew();
+            // Compare to an independent silent PCM voice on the same mixer.
+            // Wall time includes decoder startup and periods when CoreAudio
+            // hasn't requested any frames from the process.
+            const int sampleRate = 48000;
+            using var clock = new DynamicSoundEffectInstance(sampleRate, AudioChannels.Mono);
+            clock.SubmitBuffer(new byte[6 * sampleRate * sizeof(short)]);
+            clock.Play();
+            WaitForAudio(() => clock.ConsumedSampleFrames > 0, "the PCM clock to start");
 
-            // Play the "One".
+            // Bind the UI queue before the decoder posts completion to it.
+            Threading.EnsureUIThread();
             MediaPlayer.Play(song);
-            SleepWhileDispatching(1000);
+            WaitForAudio(() => MediaPlayer.PlayPosition.TotalSeconds >= 0.05, "song playback to start");
+            var start = MediaPlayer.PlayPosition;
+            var firstFrame = clock.ConsumedSampleFrames;
+            WaitForAudio(() => clock.ConsumedSampleFrames - firstFrame >= sampleRate, "one second of mixer output");
             Assert.AreEqual(MediaState.Playing, MediaPlayer.State);
 
-            // Pause it now.
             MediaPlayer.Pause();
-            stopWatch.Stop();
-            
-            SleepWhileDispatching(500);
+            var frames = clock.ConsumedSampleFrames - firstFrame;
+            var paused = MediaPlayer.PlayPosition;
+            Assert.AreEqual((double)frames / sampleRate, (paused - start).TotalSeconds, 0.1);
+            WaitForAudio(() => clock.ConsumedSampleFrames - firstFrame >= frames + sampleRate / 2,
+                "half a second of mixer output during pause");
             Assert.AreEqual(MediaState.Paused, MediaPlayer.State);
+            Assert.AreEqual(paused.TotalSeconds, MediaPlayer.PlayPosition.TotalSeconds, 0.05);
 
-            // Test the play position against actual elapsed real-world time.
-            var pos = MediaPlayer.PlayPosition;
-            Assert.AreEqual(stopWatch.Elapsed.TotalSeconds, pos.TotalSeconds, 0.1f);
-
-            // Resume from where it was paused to play "Two" and "Three".
             MediaPlayer.Resume();
-            SleepWhileDispatching(1000);
+            WaitForAudio(() => (MediaPlayer.PlayPosition - paused).TotalSeconds >= 1.0, "song playback to resume");
             Assert.AreEqual(MediaState.Playing, MediaPlayer.State);
 
             // Stop it.
@@ -53,8 +62,12 @@ namespace MonoGame.Tests.Audio
             SleepWhileDispatching(100);
             Assert.AreEqual(MediaState.Playing, MediaPlayer.State);
 
-            // Wait for it to end.
-            SleepWhileDispatching(1000);
+            // A seek to two seconds must leave at most one second of audio.
+            // Keep the original 100 ms margin, measured on the mixer.
+            var seekFrame = clock.ConsumedSampleFrames;
+            WaitForAudio(() => MediaPlayer.State == MediaState.Stopped ||
+                clock.ConsumedSampleFrames - seekFrame >= sampleRate * 11 / 10,
+                "the song to finish after seeking", Threading.Run);
             Assert.AreEqual(MediaState.Stopped, MediaPlayer.State);
 
             // Go back and play "Two" then "One" testing seek.
@@ -67,24 +80,22 @@ namespace MonoGame.Tests.Audio
             Assert.AreEqual(MediaState.Stopped, MediaPlayer.State);
         }
 
-        [Test]
+        [Test, RunOnUi]
         public void SongTestOgg()
         {
             var song = _content.Load<Song>("Assets/Audio/Song/one_two_three");
             RunTests(song);
         }
 
-        [Test]
+        [Test, RunOnUi]
         public void SongTestMP3()
         {
             string relativePath = "Assets/Audio/Song/one_two_three.mp3";
             string fullPath = Path.GetFullPath(relativePath);
             var path = new System.Uri(fullPath);
-            var song = Song.FromUri("one_two_three", path);
+            using var song = Song.FromUri("one_two_three", path);
 
             RunTests(song);
-
-            song.Dispose();
         }
     }
 }

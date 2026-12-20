@@ -39,7 +39,7 @@ namespace MonoGame.Tests.Audio
                 instance.Pause();
                 Assert.AreEqual(SoundState.Paused, instance.State);
                 instance.Stop();
-                SleepWhileDispatching(10);// XNA Requires Dispatcher to be updated
+                WaitForAudio(() => instance.State == SoundState.Stopped, "the mixer to flush the paused voice");
                 Assert.AreEqual(SoundState.Stopped, instance.State);
                 instance.Play();
                 Assert.AreEqual(SoundState.Playing, instance.State);

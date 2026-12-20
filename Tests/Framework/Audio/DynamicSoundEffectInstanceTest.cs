@@ -38,7 +38,9 @@ namespace MonoGame.Tests.Audio
 
                 var previousEventCount = _bufferNeededEventCount;
                 instance.Play();
-                SleepWhileDispatching(350);
+                AudioTestFixtureBase.WaitForAudio(
+                    () => instance.PendingBufferCount == 0 && _bufferNeededEventCount - previousEventCount >= 3,
+                    "three consumed buffers and their callbacks");
                 Assert.AreEqual(3, _bufferNeededEventCount - previousEventCount);
 
                 // The event is raised on the same thread as FrameworkDispatcher.Update() is called.
@@ -61,7 +63,12 @@ namespace MonoGame.Tests.Audio
                 var previousEventCount = _bufferNeededEventCount;
                 instance.Play();
                 
+#if VULKAN || DIRECTX12
+                // Deliberately withhold dispatch until both buffers have finished.
+                Assert.IsTrue(SpinWait.SpinUntil(() => instance.PendingBufferCount == 0, 5000));
+#else
                 Thread.Sleep(125);
+#endif
                 SleepWhileDispatching(10);
 
                 Assert.AreEqual(3, _bufferNeededEventCount - previousEventCount);
@@ -84,8 +91,8 @@ namespace MonoGame.Tests.Audio
                 var previousEventCount = _bufferNeededEventCount;
                 instance.Play();
                 
-                SleepWhileDispatching(300);
-
+                AudioTestFixtureBase.WaitForAudio(() => instance.PendingBufferCount <= 3, "the first buffer to drain");
+                Assert.AreEqual(3, instance.PendingBufferCount);
                 Assert.AreEqual(0, _bufferNeededEventCount - previousEventCount);
             }
         }
@@ -251,9 +258,12 @@ namespace MonoGame.Tests.Audio
             Assert.AreEqual(1, instance.PendingBufferCount);
 
             instance.Play();
-            SleepWhileDispatching(1050); // Give it time to finish
+            AudioTestFixtureBase.WaitForAudio(() => instance.PendingBufferCount == 0, "the submitted buffer to drain");
             Assert.AreEqual(0, instance.PendingBufferCount);
 
+#if VULKAN || DIRECTX12
+            Assert.AreEqual(44100UL, instance.ConsumedSampleFrames, "The whole buffer must be consumed.");
+#endif
             // Throws ObjectDisposedException
             instance.Dispose();
             Assert.Throws<ObjectDisposedException>(() => { var a = instance.PendingBufferCount; });
@@ -282,7 +292,7 @@ namespace MonoGame.Tests.Audio
 
                 // Let it continue and run out of buffers
                 instance.Resume();
-                SleepWhileDispatching(300);
+                AudioTestFixtureBase.WaitForAudio(() => instance.PendingBufferCount == 0, "the resumed buffer to drain");
                 Assert.AreEqual(0, instance.PendingBufferCount);
                 Assert.AreEqual(SoundState.Playing, instance.State);
 

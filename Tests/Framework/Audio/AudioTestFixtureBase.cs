@@ -62,6 +62,21 @@ namespace MonoGame.Tests.Audio
             }
         }
 
+        // Device callbacks run independently of the test thread. Pump until
+        // the expected transition, but fail promptly if playback stalls.
+        internal static void WaitForAudio(Func<bool> ready, string description, Action pump = null)
+        {
+            var timeout = Stopwatch.StartNew();
+            while (!ready())
+            {
+                if (timeout.ElapsedMilliseconds >= 5000)
+                    Assert.Fail("Timed out waiting for " + description);
+                FrameworkDispatcher.Update();
+                pump?.Invoke();
+                Thread.Sleep(5);
+            }
+        }
+
         protected static void SleepWhileDispatching(int ms)
         {
             const int sleep = (int)(1000.0 / 60.0);
