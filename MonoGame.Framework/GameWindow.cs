@@ -166,7 +166,7 @@ namespace Microsoft.Xna.Framework
 	    /// </summary>
 		public event EventHandler<EventArgs> ScreenDeviceNameChanged;
 
-#if WINDOWS || DESKTOPGL|| ANGLE || NATIVE
+#if WINDOWS || DESKTOPGL|| ANGLE || NATIVE || IOS
 
         /// <summary>
 		/// Use this event to user text input.
@@ -217,6 +217,8 @@ namespace Microsoft.Xna.Framework
                 OnTextInput(new TextInputEventArgs(character, Keys.None));
         }
 
+#endif
+#if WINDOWS || DESKTOPGL || ANGLE || NATIVE
         /// <summary>
         /// Buffered keyboard KeyDown event.
         /// </summary>
@@ -307,7 +309,7 @@ namespace Microsoft.Xna.Framework
             EventHelpers.Raise(this, ScreenDeviceNameChanged, EventArgs.Empty);
 		}
 
-#if WINDOWS || DESKTOPGL || ANGLE || NATIVE
+#if WINDOWS || DESKTOPGL || ANGLE || NATIVE || IOS
 
 	    /// <summary>
 	    /// Called when the window receives text input. Raises the <see cref="TextInput"/> event.
@@ -317,6 +319,8 @@ namespace Microsoft.Xna.Framework
 		{
             EventHelpers.Raise(this, TextInput, e);
 		}
+#endif
+#if WINDOWS || DESKTOPGL || ANGLE || NATIVE
         internal void OnKeyDown(InputKeyEventArgs e)
 	    {
             EventHelpers.Raise(this, KeyDown, e);
