@@ -308,11 +308,18 @@ public abstract class TestMonoGameTemplateTaskBase : FrostingTask<BuildContext>
     private void RestoreProject(BuildContext context, string projectDir)
     {
         context.Information("Restoring project dependencies...");
-        context.StartProcess("dotnet", new ProcessSettings
+        // MSBuild auto-restore treats tool failures as warnings. Surface the original
+        // error (e.g. a full disk) before attempting to execute a missing tool.
+        foreach (var command in new[] { "tool restore", "restore" })
         {
-            Arguments = "restore",
-            WorkingDirectory = projectDir
-        });
+            var exitCode = context.StartProcess("dotnet", new ProcessSettings
+            {
+                Arguments = command,
+                WorkingDirectory = projectDir
+            });
+            if (exitCode != 0)
+                throw new Exception($"Template dotnet {command} failed with exit code {exitCode}.");
+        }
     }
 
     private void BuildProject(BuildContext context, string projectDir)
