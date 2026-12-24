@@ -38,6 +38,7 @@ public partial class GraphicsDevice
         // Creates the device, but no swap chain yet.
         Handle = MGG.GraphicsDevice_Create(NativeGamePlatform.GraphicsSystem, Adapter.Handle);
 
+#if !BROWSER
         if (AppContext.TryGetSwitch("MonoGame.Metal.BoundedDrawableAcquisition", out var bounded) && bounded &&
             PlatformInfo.GraphicsBackend == GraphicsBackend.Metal)
         {
@@ -51,6 +52,7 @@ public partial class GraphicsDevice
                 System.Diagnostics.Trace.TraceWarning("Rebuild the Metal runtime to enable bounded drawable acquisition.");
             }
         }
+#endif
 
         // Get the device caps.
         MGG_GraphicsDevice_Caps caps;
