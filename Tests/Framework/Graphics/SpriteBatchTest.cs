@@ -51,6 +51,19 @@ namespace MonoGame.Tests.Graphics {
             base.TearDown();
 	    }
 
+        [TestCase(SpriteSortMode.Deferred)]
+        [TestCase(SpriteSortMode.Immediate)]
+        public void StockPassHonorsBatchSampler(SpriteSortMode sortMode)
+        {
+            foreach (var sampler in new[] { SamplerState.PointClamp, SamplerState.LinearClamp })
+            {
+                _spriteBatch.Begin(sortMode, samplerState: sampler);
+                _spriteBatch.Draw(_texture, Vector2.Zero, Color.White);
+                _spriteBatch.End();
+                Assert.That(gd.SamplerStates[0], Is.SameAs(sampler));
+            }
+        }
+
         [Test]
         public void BeginCalledTwiceThrows()
         {
