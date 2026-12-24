@@ -62,14 +62,19 @@ jobs:
           VERSION: ${{ steps.select.outputs.version }}
         run: |
           echo '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' > global.json
-          mkdir "$RUNNER_TEMP/feed"
-          bash scripts/nuget/pack.sh "$VERSION" "$RUNNER_TEMP/feed"
-          python3 scripts/nuget/test_release.py "$RUNNER_TEMP/feed" "$VERSION"
+          mkdir -p "$RUNNER_TEMP/feed/release"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            mkdir "$RUNNER_TEMP/feed/preview"
+            candidate=$(python3 scripts/nuget/release.py preview)
+            bash scripts/nuget/pack.sh "$candidate" "$RUNNER_TEMP/feed/preview"
+          fi
+          bash scripts/nuget/pack.sh "$VERSION" "$RUNNER_TEMP/feed/release"
+          python3 scripts/nuget/test_release.py "$RUNNER_TEMP/feed/release" "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: packages-${{ github.run_id }}
-          path: ${{ runner.temp }}/feed/*.nupkg
+          path: ${{ runner.temp }}/feed/
           if-no-files-found: error
           overwrite: true
 
@@ -102,4 +107,4 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
           VERSION: ${{ needs.validate.outputs.version }}
-        run: python3 scripts/nuget/release.py publish "$RUNNER_TEMP/feed" "$VERSION"
+        run: python3 scripts/nuget/release.py publish "$RUNNER_TEMP/feed/release" "$VERSION"

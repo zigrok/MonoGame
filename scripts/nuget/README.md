@@ -15,8 +15,11 @@ Use the SDK pinned in nuget.yml and a clean, full Git checkout. From the reposit
 
 ```bash
 dotnet build build/Build.csproj
-for version in 3.8.5-preview.1 3.8.5; do
-  feed=$(mktemp -d)
+root=$(mktemp -d)
+for version in "$(python3 scripts/nuget/release.py preview)" 3.8.5; do
+  feed="$root/preview"
+  if [[ $version == 3.8.5 ]]; then feed="$root/release"; fi
+  mkdir "$feed"
   bash scripts/nuget/pack.sh "$version" "$feed" &&
     python3 -B scripts/nuget/test_release.py "$feed" "$version" || exit 1
 done
@@ -62,7 +65,10 @@ To ship preview.1 after setup, rerun its successful Build while that revision
 is still approved. Verify the commit before enabling any rerun.
 
 Dispatch nuget.yml from develop with 3.8.5 to rebuild stable from a revision
-already published as a complete preview. Review the stable environment gate.
+already published as a complete preview. Validation rebuilds that exact preview
+at the same commit. Before any stable push, every published preview file must
+match the rebuild byte for byte, except the repository signature entry.
+Review the stable environment gate.
 After promotion, update BASE and the dispatch confirmation together before
 the next release train. Keep workflow history intact.
 

@@ -81,17 +81,21 @@ def pending(folder, version, commit, online):
                 for p in PLATFORMS}
     if set(folder.iterdir()) != set(packages.values()):
         raise ValueError("Wrong package set")
+    candidate = preview() if online and version == BASE else None
     result = []
     for package, path in packages.items():
         if path.is_symlink():
             raise ValueError("Unexpected link")
         local = payload(path, package, version, commit)
-        if online and version == BASE:
-            candidate = preview()
+        if candidate:
             remote = existing(package, candidate)
             if remote is None:
                 raise ValueError("Publish matching preview first")
-            payload(remote, package, candidate, commit)
+            rebuilt = folder.parent / "preview" / f"{package}.{candidate}.nupkg"
+            if rebuilt.is_symlink() or not rebuilt.is_file():
+                raise ValueError(f"Missing trusted preview rebuild for {package}")
+            if payload(remote, package, candidate, commit) != payload(rebuilt, package, candidate, commit):
+                raise ValueError(f"Published preview {package} differs from rebuild")
         remote = existing(package, version) if online else None
         if remote is None:
             result.append(path)
@@ -102,18 +106,29 @@ def pending(folder, version, commit, online):
     return result
 
 
+def publish(folder, version, commit):
+    # Materialize the entire validated batch before the first irreversible push.
+    items = pending(folder, version, commit, True)
+    for item in items:
+        subprocess.run(["dotnet", "nuget", "push", str(item), "--source",
+                        "https://api.nuget.org/v3/index.json", "--api-key",
+                        os.environ["NUGET_API_KEY"]], check=True)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["preview"]:
+        print(preview())
+        sys.exit()
     if sys.argv[1:] == ["version"]:
         print(BASE if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" else preview())
         sys.exit()
     mode, directory, requested = sys.argv[1:]
     if mode not in ("check", "publish"):
         raise ValueError(mode)
-    publish = mode == "publish"
-    if publish and requested not in (BASE, preview()):
-        raise ValueError(requested)
-    for item in pending(Path(directory), requested, git("rev-parse", "HEAD"), publish):
-        if publish:
-            subprocess.run(["dotnet", "nuget", "push", str(item), "--source",
-                            "https://api.nuget.org/v3/index.json", "--api-key",
-                            os.environ["NUGET_API_KEY"]], check=True)
+    commit = git("rev-parse", "HEAD")
+    if mode == "publish":
+        if requested not in (BASE, preview()):
+            raise ValueError(requested)
+        publish(Path(directory), requested, commit)
+    else:
+        pending(Path(directory), requested, commit, False)
