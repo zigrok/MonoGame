@@ -36,7 +36,9 @@ references. Check tool and content pipeline compatibility independently.
    including TestNuGet. Confirm the generated DesktopGL template runs mgcb
    and the temporary package cache is reclaimed. With a disposable local feed
    missing dotnet-mgcb, TestDesktopGL must fail at tool restore before build.
-3. Review WindowsDX SharpDX 4.0.1 transitive audit findings. Compare a
+3. Verify the WindowsDX transitive audit and test SharpDX 4.2.0 on Windows.
+   Exercise stereo and 3D audio, song completion, video frames and disposal.
+   Compare a
    net10.0-windows consumer published for win-x64 with and without
    --self-contained. Inspect the deps file, runtimeconfig and actual shipped
    runtime files. Require independent Windows testing and explicit disposition

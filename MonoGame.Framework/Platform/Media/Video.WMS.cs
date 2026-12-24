@@ -1,6 +1,7 @@
 ﻿using SharpDX;
 using SharpDX.MediaFoundation;
 using System;
+using System.Runtime.InteropServices;
 
 namespace Microsoft.Xna.Framework.Media
 {
@@ -12,6 +13,11 @@ namespace Microsoft.Xna.Framework.Media
         internal VideoSampleGrabber SampleGrabber { get; private set; }
 
         MediaType _mediaType;
+
+        // SharpDX 4.2 makes the MediaFactory wrapper internal.
+        [DllImport("mf.dll", ExactSpelling = true)]
+        private static extern int MFCreateSampleGrabberSinkActivate(
+            IntPtr mediaType, IntPtr callback, out IntPtr activate);
 
         private void PlatformInitialize()
         {
@@ -27,7 +33,7 @@ namespace Microsoft.Xna.Framework.Media
                 SourceResolver resolver = new SourceResolver();
 
                 ObjectType otype;
-                ComObject source = resolver.CreateObjectFromURL(FileName, SourceResolverFlags.MediaSource, null, out otype);
+                var source = (ComObject)resolver.CreateObjectFromURL(FileName, SourceResolverFlags.MediaSource, null, out otype);
                 mediaSource = source.QueryInterface<SharpDX.MediaFoundation.MediaSource>();
                 resolver.Dispose();
                 source.Dispose();
@@ -57,8 +63,6 @@ namespace Microsoft.Xna.Framework.Media
                     var majorType = desc.MediaTypeHandler.MajorType;
                     if (majorType == MediaTypeGuids.Video)
                     {
-                        Activate activate;
-
                         SampleGrabber = new VideoSampleGrabber();
 
                         _mediaType = new MediaType();
@@ -68,8 +72,12 @@ namespace Microsoft.Xna.Framework.Media
                         // Specify that we want the data to come in as RGB32.
                         _mediaType.Set(MediaTypeAttributeKeys.Subtype, new Guid("00000016-0000-0010-8000-00AA00389B71"));
 
-                        MediaFactory.CreateSampleGrabberSinkActivate(_mediaType, SampleGrabber, out activate);
-                        outputNode.Object = activate;
+                        var callback = CppObject.ToCallbackPtr<SampleGrabberSinkCallback>(SampleGrabber);
+                        var result = new Result(MFCreateSampleGrabberSinkActivate(
+                            _mediaType.NativePointer, callback, out var pointer));
+                        result.CheckError();
+                        using (var activate = new Activate(pointer))
+                            outputNode.Object = activate;
                     }
 
                     if (majorType == MediaTypeGuids.Audio)

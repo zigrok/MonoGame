@@ -20,7 +20,7 @@ namespace Microsoft.Xna.Framework.Media
 
         private static Callback _callback;
 
-        private class Callback : IAsyncCallback
+        private class Callback : SharpDX.CallbackBase, IAsyncCallback
         {
             private VideoPlayer _player;
 
@@ -29,11 +29,6 @@ namespace Microsoft.Xna.Framework.Media
                 _player = player;
             }
 
-            public void Dispose()
-            {
-            }
-
-            public IDisposable Shadow { get; set; }
             public void Invoke(AsyncResult asyncResultRef)
             {
                 var ev = _session.EndGetEvent(asyncResultRef);

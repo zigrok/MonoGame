@@ -14,7 +14,7 @@ BASE = "3.8.5"
 REPO = "https://github.com/zigrok/MonoGame"
 PLATFORMS = {"DesktopGL": "net10.0", "Browser": "net10.0", "Native": "netstandard2.1",
              "WindowsDX": "net10.0-windows7.0"}
-WINDOWS = {"SharpDX" + suffix: "4.0.1" for suffix in
+WINDOWS = {"SharpDX" + suffix: "4.2.0" for suffix in
            ("", ".DXGI", ".Direct2D1", ".Direct3D11", ".MediaFoundation", ".XAudio2", ".XInput")}
 DESKTOP = {"MonoGame.Library.OpenAL": "1.24.3.4", "MonoGame.Library.SDL": "2.32.10.2",
            "NVorbis": "0.10.4"}

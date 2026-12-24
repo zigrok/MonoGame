@@ -10,3 +10,6 @@ DesktopGL uses SDL and OpenAL.
 Native and Browser contain managed code only. Supply matching native binaries
 from the same revision separately, including the selected graphics backend.
 WindowsDX requires Windows and the Windows Desktop runtime.
+WindowsDX uses SharpDX 4.2.0. Align any direct SharpDX references and rebuild.
+For stereo, use `Speakers.FrontLeft | Speakers.FrontRight` in place of
+`Speakers.Stereo` from SharpDX 4.0.1.

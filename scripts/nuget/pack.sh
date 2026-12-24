@@ -7,11 +7,11 @@ out=${2:?absolute empty output directory required}
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export NUGET_PACKAGES="$scratch/packages"
+audit=(-p:NuGetAudit=true -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1900%3BNU1903%3BNU1904%3BNU1905)
 for platform in DesktopGL Native Browser WindowsDX; do
-    flags=(-p:WarningsAsErrors=NU1903%3BNU1904)
+    flags=("${audit[@]}")
     if [[ $platform == WindowsDX ]]; then
-        # Keep warnings visible while this candidate is held for review.
-        flags=(-p:EnableWindowsTargeting=true)
+        flags+=(-p:EnableWindowsTargeting=true)
     fi
     dotnet pack "MonoGame.Framework/MonoGame.Framework.$platform.csproj" -c Release -o "$out" \
         -p:CustomAfterMicrosoftCommonTargets="$PWD/scripts/nuget/Fork.targets" \
@@ -49,8 +49,12 @@ if (typeof(Game).Assembly.GetName().Name != "MonoGame.Framework" || Vector2.One.
     throw new System.Exception();
 CS
     export NUGET_PACKAGES="$project/cache"
-    dotnet restore "$project" --configfile "$project/NuGet.Config" --no-http-cache
+    dotnet restore "$project" --configfile "$project/NuGet.Config" --no-http-cache "${audit[@]}"
     if [[ $platform == WindowsDX ]]; then
+        if grep -Eq '"Microsoft[.]NETCore[.](App|Jit)/1[.]' "$project/obj/project.assets.json"; then
+            echo "Unexpected legacy runtime dependency in WindowsDX" >&2
+            exit 1
+        fi
         dotnet build "$project" --no-restore
         [[ $(dotnet msbuild "$project/Consumer.csproj" -getProperty:MonoGamePlatform) == Windows ]]
     else
