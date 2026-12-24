@@ -1,27 +1,25 @@
-﻿using System.Diagnostics;
-using System.Threading;
-using Microsoft.Xna.Framework.Graphics;
+﻿using Microsoft.Xna.Framework.Graphics;
 using SharpDX;
 using SharpDX.MediaFoundation;
 using SharpDX.Win32;
 using System;
-using System.Runtime.InteropServices;
 
 namespace Microsoft.Xna.Framework.Media
 {
     public sealed partial class VideoPlayer : IDisposable
     {
-        private static MediaSession _session;
-        private static AudioStreamVolume _volumeController;
-        private static PresentationClock _clock;
+        private MediaSession _session;
+        private AudioStreamVolume _volumeController;
+        private PresentationClock _clock;
 
         // HACK: Need SharpDX to fix this.
-        private static Guid AudioStreamVolumeGuid;
+        private static readonly Guid AudioStreamVolumeGuid = typeof(AudioStreamVolume).GUID;
 
-        private static Callback _callback;
+        private Callback _callback;
 
         private class Callback : SharpDX.CallbackBase, IAsyncCallback
         {
+            private readonly object _gate = new object();
             private VideoPlayer _player;
 
             public Callback(VideoPlayer player)
@@ -29,16 +27,31 @@ namespace Microsoft.Xna.Framework.Media
                 _player = player;
             }
 
+            public void Detach()
+            {
+                // Drain any in-flight event before shutting down the native session.
+                lock (_gate)
+                    _player = null;
+            }
+
             public void Invoke(AsyncResult asyncResultRef)
             {
-                var ev = _session.EndGetEvent(asyncResultRef);
+                lock (_gate)
+                {
+                    // Media Foundation can deliver a queued event after detachment.
+                    if (_player == null)
+                        return;
 
-                // Trigger an "on Video Ended" event here if needed
+                    var session = _player._session;
+                    using (var ev = session.EndGetEvent(asyncResultRef))
+                    {
+                        if (ev.TypeInfo == MediaEventTypes.SessionTopologyStatus &&
+                            ev.Get(EventAttributeKeys.TopologyStatus) == TopologyStatus.Ready)
+                            _player.OnTopologyReady();
+                    }
 
-                if (ev.TypeInfo == MediaEventTypes.SessionTopologyStatus && ev.Get(EventAttributeKeys.TopologyStatus) == TopologyStatus.Ready)
-                    _player.OnTopologyReady();
-
-                _session.BeginGetEvent(this, null);
+                    session.BeginGetEvent(this, null);
+                }
             }
 
             public AsyncCallbackFlags Flags { get; private set; }
@@ -49,12 +62,8 @@ namespace Microsoft.Xna.Framework.Media
 
         private void PlatformInitialize()
         {
-            // The GUID is specified in a GuidAttribute attached to the class
-            AudioStreamVolumeGuid = Guid.Parse(((GuidAttribute)typeof(AudioStreamVolume).GetCustomAttributes(typeof(GuidAttribute), false)[0]).Value);
-
             MediaManagerState.CheckStartup();
             MediaFactory.CreateMediaSession(null, out _session);
-
         }
 
         private Texture2D PlatformGetTexture()
@@ -129,7 +138,8 @@ namespace Microsoft.Xna.Framework.Media
             _session.SetTopology(SessionSetTopologyFlags.Immediate, _currentVideo.Topology);
 
             // Get the clock.
-            _clock = _session.Clock.QueryInterface<PresentationClock>();
+            using (var clock = _session.Clock)
+                _clock = clock.QueryInterface<PresentationClock>();
 
             // Start playing.
             var varStart = new Variant();
@@ -215,9 +225,29 @@ namespace Microsoft.Xna.Framework.Media
 
         private void PlatformDispose(bool disposing)
         {
-            if (_videoCache != null)
+            var callback = _callback;
+            callback?.Detach();
+            _callback = null;
+
+            // Shutdown can invoke callbacks. Never hold the callback lock here.
+            var session = _session;
+            _session = null;
+            try
             {
-                _videoCache.Dispose();
+                session?.Shutdown();
+            }
+            finally
+            {
+                _volumeController?.Dispose();
+                _volumeController = null;
+                _clock?.Dispose();
+                _clock = null;
+                session?.Dispose();
+                // SharpDX 4.2 Release assumes a native shadow was created.
+                if (((ICallbackable)callback)?.Shadow != null)
+                    callback.Dispose();
+                _videoCache?.Dispose();
+                _videoCache = null;
             }
         }
 
@@ -229,6 +259,7 @@ namespace Microsoft.Xna.Framework.Media
             // Get the volume interface.
             IntPtr volumeObjectPtr;
             MediaFactory.GetService(_session, MediaServiceKeys.StreamVolume, AudioStreamVolumeGuid, out volumeObjectPtr);
+            _volumeController?.Dispose();
             _volumeController = CppObject.FromPointer<AudioStreamVolume>(volumeObjectPtr);
 
             SetChannelVolumes();
