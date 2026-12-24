@@ -15,7 +15,7 @@ for platform in DesktopGL Native Browser WindowsDX; do
     fi
     dotnet pack "MonoGame.Framework/MonoGame.Framework.$platform.csproj" -c Release -o "$out" \
         -p:CustomAfterMicrosoftCommonTargets="$PWD/scripts/nuget/Fork.targets" \
-        -p:PackageVersion="$version" -p:RepositoryCommit="$(git rev-parse HEAD)" \
+        -p:Version="$version" -p:RepositoryCommit="$(git rev-parse HEAD)" \
         -p:ContinuousIntegrationBuild=true "${flags[@]}" \
         --source https://api.nuget.org/v3/index.json
 done
