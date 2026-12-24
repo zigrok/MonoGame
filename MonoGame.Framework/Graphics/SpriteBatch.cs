@@ -131,9 +131,10 @@ namespace Microsoft.Xna.Framework.Graphics
 			gd.BlendState = _blendState;
 			gd.DepthStencilState = _depthStencilState;
 			gd.RasterizerState = _rasterizerState;
-			gd.SamplerStates[0] = _samplerState;
-
             _spritePass.Apply();
+            // The stock pass can carry a compiled sampler. Begin's explicit
+            // choice takes precedence before the batch issues its first draw.
+            gd.SamplerStates[0] = _samplerState;
 		}
 		
         void CheckValid(Texture2D texture)
