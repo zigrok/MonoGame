@@ -6,6 +6,8 @@
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Xna.Framework.Media;
 using NUnit.Framework;
 
@@ -20,6 +22,60 @@ namespace MonoGame.Tests
         {
             foreach (var name in new[] { "_session", "_callback", "_volumeController", "_clock" })
                 Assert.NotNull(typeof(VideoPlayer).GetField(name, Instance), name);
+        }
+
+        private static VideoPlayer CreateStartingPlayer()
+        {
+            // A selected video with no running clock exercises the startup poll.
+            var player = (VideoPlayer)RuntimeHelpers.GetUninitializedObject(typeof(VideoPlayer));
+            typeof(VideoPlayer).GetField("_currentVideo", Instance).SetValue(
+                player, RuntimeHelpers.GetUninitializedObject(typeof(Video)));
+            return player;
+        }
+
+        [TestCase(1)]
+        [TestCase(5)]
+        public void DisposalInterruptsStartupBeforeTimeoutCleanup(int interruptAt)
+        {
+            using var player = CreateStartingPlayer();
+            var poll = typeof(VideoPlayer).GetMethod("WaitForPlaybackStart", Instance)
+                .CreateDelegate<Action<Action<int>>>(player);
+            using var waiting = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            var count = 0;
+            var startup = Task.Run(() => poll(_ =>
+            {
+                if (++count == interruptAt)
+                {
+                    waiting.Set();
+                    Assert.IsTrue(resume.Wait(TimeSpan.FromSeconds(5)));
+                }
+            }));
+
+            try
+            {
+                Assert.IsTrue(waiting.Wait(TimeSpan.FromSeconds(5)));
+                Assert.IsTrue(Task.Run(player.Dispose).Wait(TimeSpan.FromSeconds(3)),
+                    "Disposal must not wait for the startup poll.");
+            }
+            finally
+            {
+                resume.Set();
+            }
+
+            Assert.Throws<ObjectDisposedException>(() => startup.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult());
+            Assert.AreEqual(interruptAt, count);
+        }
+
+        [Test]
+        public void StopAndStateAfterDisposalRejectAccessToReleasedSession()
+        {
+            var player = CreateStartingPlayer();
+            player.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => player.Stop());
+            Assert.Throws<ObjectDisposedException>(() => { _ = player.State; });
+            Assert.Throws<ObjectDisposedException>(() => player.Play(player.Video));
+            player.Dispose();
         }
 
         [TestCase(false)]

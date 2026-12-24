@@ -3,11 +3,23 @@ using SharpDX;
 using SharpDX.MediaFoundation;
 using SharpDX.Win32;
 using System;
+using System.Threading;
 
 namespace Microsoft.Xna.Framework.Media
 {
     public sealed partial class VideoPlayer : IDisposable
     {
+        // Serialize native calls, never the polling delays or shutdown.
+        private object _sessionGate;
+        private object SessionGate => LazyInitializer.EnsureInitialized(ref _sessionGate);
+        private bool _shuttingDown;
+
+        private void ThrowIfShuttingDown()
+        {
+            if (_shuttingDown)
+                throw new ObjectDisposedException(nameof(VideoPlayer));
+        }
+
         private MediaSession _session;
         private AudioStreamVolume _volumeController;
         private PresentationClock _clock;
@@ -86,92 +98,112 @@ namespace Microsoft.Xna.Framework.Media
 
         private void PlatformGetState(ref MediaState result)
         {
-            if (_clock != null)
+            lock (SessionGate)
             {
-                ClockState state;
-                _clock.GetState(0, out state);
-
-                switch (state)
+                ThrowIfShuttingDown();
+                if (_clock != null)
                 {
-                    case ClockState.Running:
-                        result = MediaState.Playing;
-                        return;
+                    ClockState state;
+                    _clock.GetState(0, out state);
 
-                    case ClockState.Paused:
-                        result = MediaState.Paused;
-                        return;
+                    switch (state)
+                    {
+                        case ClockState.Running:
+                            result = MediaState.Playing;
+                            return;
+
+                        case ClockState.Paused:
+                            result = MediaState.Paused;
+                            return;
+                    }
                 }
-            }
 
-            result = MediaState.Stopped;
+                result = MediaState.Stopped;
+            }
         }
 
         private void PlatformPause()
         {
-            _session.Pause();
+            lock (SessionGate)
+            {
+                ThrowIfShuttingDown();
+                _session.Pause();
+            }
         }
 
         private void PlatformPlay()
         {
-            // Cleanup the last song first.
-            if (State != MediaState.Stopped)
+            lock (SessionGate)
             {
-                _session.Stop();
+                ThrowIfShuttingDown();
+                // Cleanup the last song first.
+                if (State != MediaState.Stopped)
+                {
+                    _session.Stop();
+                    _session.ClearTopologies();
+                    _session.Close();
+                    if (_volumeController != null)
+                    {
+                        _volumeController.Dispose();
+                        _volumeController = null;
+                    }
+                    _clock.Dispose();
+                }
+
+                //create the callback if it hasn't been created yet
+                if (_callback == null)
+                {
+                    _callback = new Callback(this);
+                    _session.BeginGetEvent(_callback, null);
+                }
+
+                // Set the new song.
+                _session.SetTopology(SessionSetTopologyFlags.Immediate, _currentVideo.Topology);
+
+                // Get the clock.
+                using (var clock = _session.Clock)
+                    _clock = clock.QueryInterface<PresentationClock>();
+
+                // Start playing.
+                var varStart = new Variant();
+                _session.Start(null, varStart);
+
+                // we need to dispose of the old texture if we have one
+                if (_videoCache != null)
+                    _videoCache.Dispose();
+                // Create cached texture
+                _videoCache = new Texture2D(Game.Instance.GraphicsDevice, _currentVideo.Width, _currentVideo.Height, false, SurfaceFormat.Bgr32);
+            }
+        }
+
+        private void PlatformResume()
+        {
+            lock (SessionGate)
+            {
+                ThrowIfShuttingDown();
+                _session.Start(null, null);
+            }
+        }
+
+        private void PlatformStop()
+        {
+            lock (SessionGate)
+            {
+                ThrowIfShuttingDown();
                 _session.ClearTopologies();
+                _session.Stop();
                 _session.Close();
                 if (_volumeController != null)
                 {
                     _volumeController.Dispose();
                     _volumeController = null;
                 }
-                _clock.Dispose();
+                if (_clock != null)
+                {
+                    _clock.Dispose();
+                }
+                _clock = null;
             }
-
-            //create the callback if it hasn't been created yet
-            if (_callback == null)
-            {
-                _callback = new Callback(this);
-                _session.BeginGetEvent(_callback, null);
-            }
-
-            // Set the new song.
-            _session.SetTopology(SessionSetTopologyFlags.Immediate, _currentVideo.Topology);
-
-            // Get the clock.
-            using (var clock = _session.Clock)
-                _clock = clock.QueryInterface<PresentationClock>();
-
-            // Start playing.
-            var varStart = new Variant();
-            _session.Start(null, varStart);
-
-            // we need to dispose of the old texture if we have one
-            if (_videoCache != null)
-                _videoCache.Dispose();
-            // Create cached texture
-            _videoCache = new Texture2D(Game.Instance.GraphicsDevice, _currentVideo.Width, _currentVideo.Height, false, SurfaceFormat.Bgr32);
-        }
-
-        private void PlatformResume()
-        {
-            _session.Start(null, null);
-        }
-
-        private void PlatformStop()
-        {
-            _session.ClearTopologies();
-            _session.Stop();
-            _session.Close();
-            if (_volumeController != null)
-            {
-                _volumeController.Dispose();
-                _volumeController = null;
-            }
-            if (_clock != null)
-            {
-                _clock.Dispose();
-            }
-            _clock = null;
         }
 
         private void SetChannelVolumes()
@@ -191,10 +223,14 @@ namespace Microsoft.Xna.Framework.Media
 
         private void PlatformSetVolume()
         {
-            if (_volumeController == null)
-                return;
+            lock (SessionGate)
+            {
+                ThrowIfShuttingDown();
+                if (_volumeController == null)
+                    return;
 
-            SetChannelVolumes();
+                SetChannelVolumes();
+            }
         }
 
         private void PlatformSetIsLooped()
@@ -204,27 +240,48 @@ namespace Microsoft.Xna.Framework.Media
 
         private void PlatformSetIsMuted()
         {
-            if (_volumeController == null)
-                return;
+            lock (SessionGate)
+            {
+                ThrowIfShuttingDown();
+                if (_volumeController == null)
+                    return;
 
-            SetChannelVolumes();
+                SetChannelVolumes();
+            }
         }
 
         private TimeSpan PlatformGetPlayPosition()
         {
-            return TimeSpan.FromTicks(_clock.Time);
+            lock (SessionGate)
+            {
+                ThrowIfShuttingDown();
+                return TimeSpan.FromTicks(_clock.Time);
+            }
         }
 
         private partial void PlatformSetPlayPosition(TimeSpan position)
         {
-            var wasPaused = State == MediaState.Paused;
-            _session.Start(null, new Variant { Value = position.Ticks });
-            if (wasPaused)
-                _session.Pause();
+            lock (SessionGate)
+            {
+                ThrowIfShuttingDown();
+                var wasPaused = State == MediaState.Paused;
+                _session.Start(null, new Variant { Value = position.Ticks });
+                if (wasPaused)
+                    _session.Pause();
+            }
         }
 
         private void PlatformDispose(bool disposing)
         {
+            lock (SessionGate)
+            {
+                if (_shuttingDown)
+                    return;
+                _shuttingDown = true;
+            }
+
+            // No new session users can enter. Drain the callback outside the
+            // session gate so native shutdown cannot wait on a lock we hold.
             var callback = _callback;
             callback?.Detach();
             _callback = null;
