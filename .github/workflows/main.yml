@@ -333,7 +333,24 @@ jobs:
 
       - name: Test generated Nuget packages
         if: runner.os != 'Linux'
-        run: dotnet run --project build/Build.csproj -- --target=TestNuGet --framework net9.0
+        shell: bash
+        run: |
+          # Concurrent Mac jobs share a login. The template tests add and remove
+          # the same NuGet source and install templates into the user profile.
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export HOME="$RUNNER_TEMP/template-home"
+            export DOTNET_CLI_HOME="$HOME"
+            mkdir -p "$HOME"
+          fi
+          dotnet run --project build/Build.csproj -- --target=TestNuGet --framework net9.0
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            test -d "$HOME/.templateengine"
+            test -s "$HOME/.nuget/NuGet/NuGet.Config"
+            if grep -q 'MonoGameTestSource' "$HOME/.nuget/NuGet/NuGet.Config"; then
+              echo "Template source survived cleanup" >&2
+              exit 1
+            fi
+          fi
         env:
           # Each CI version expands large tools. Runner temp is cleared between jobs.
           NUGET_PACKAGES: ${{ runner.temp }}/template-packages
