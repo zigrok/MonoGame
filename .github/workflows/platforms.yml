@@ -1,0 +1,240 @@
+name: Platform companions
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['.github/workflows/platforms.yml', 'scripts/platforms/**']
+  workflow_dispatch:
+    inputs:
+      stage_run:
+        description: Leave blank to build and test, or enter the approved successful run ID to publish its bundle
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-companions-preview
+  cancel-in-progress: false
+
+jobs:
+  pair:
+    if: >-
+      github.repository == 'zigrok/MonoGame' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' &&
+        github.ref_protected && !inputs.stage_run) ||
+       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          python3 -B scripts/platforms/test_package.py
+          python3 -B scripts/platforms/package.py pair
+
+  windows:
+    needs: pair
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.405'
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
+      - uses: abel0b/setup-premake@de7d79047789622064f7a2d251e929fadd166707
+        with:
+          version: '5.0.0-beta2'
+      - shell: bash
+        run: |
+          echo '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' > global.json
+          python -B scripts/platforms/build.py native staged
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-windows
+          path: staged
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vulkan-headers
+          path: native/monogame/vulkan/*.vk.mgfxo.h
+          if-no-files-found: error
+
+  unix:
+    needs: windows
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-24.04
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: mac
+            runner: [self-hosted, macOS, ARM64]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: vulkan-headers
+          path: native/monogame/vulkan
+      - name: Install dependencies and build pinned Premake
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/ci-apt-update.sh -y --no-install-recommends uuid-dev libasound2-dev libpulse-dev libaudio-dev \
+            libjack-jackd2-dev libsndio-dev libsamplerate0-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            fcitx-libs-dev libpipewire-0.3-dev libdecor-0-dev
+          git init "$RUNNER_TEMP/premake"
+          git -C "$RUNNER_TEMP/premake" fetch --depth=1 https://github.com/premake/premake-core.git 4f6dab3129f86832c9ed745c69438fcaa5fee460
+          git -C "$RUNNER_TEMP/premake" checkout --detach FETCH_HEAD
+          "$RUNNER_TEMP/premake/Bootstrap.sh"
+          echo "$RUNNER_TEMP/premake/bin/release" >> "$GITHUB_PATH"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        if: runner.os == 'macOS'
+        with:
+          dotnet-version: '10.0.405'
+      - name: Check Apple toolchain and pack iOS
+        if: runner.os == 'macOS'
+        run: |
+          echo '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' > global.json
+          echo "VULKAN_SDK=$HOME/VulkanSDK/1.4.350.0/macOS" >> "$GITHUB_ENV"
+          echo /opt/homebrew/bin >> "$GITHUB_PATH"
+          xcodebuild -version
+          dotnet workload install ios --version 10.0.405
+          python3 -B scripts/platforms/build.py ios staged/ios
+      - run: python3 -B scripts/platforms/build.py native staged
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-${{ matrix.platform }}
+          path: staged
+          if-no-files-found: error
+
+  pack:
+    needs: unix
+    runs-on: ubuntu-24.04
+    outputs:
+      checksum: ${{ steps.freeze.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.405'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: staged
+      - id: freeze
+        run: |
+          echo '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' > global.json
+          mv staged/ios bundle
+          python3 -B scripts/platforms/package.py stage staged bundle
+          echo "checksum=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          sha256sum bundle/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: companions-${{ github.run_id }}
+          path: bundle
+          if-no-files-found: error
+
+  consumers:
+    needs: pack
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - [self-hosted, Windows, X64]
+          - [self-hosted, macOS, ARM64]
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: companions-${{ github.run_id }}
+          path: bundle
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        if: runner.os != 'Windows'
+        with:
+          dotnet-version: '10.0.405'
+      - if: runner.os == 'macOS'
+        run: dotnet workload install ios --version 10.0.405
+      - shell: bash
+        env:
+          EXPECTED: ${{ needs.pack.outputs.checksum }}
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash scripts/ci-apt-update.sh -y xvfb mesa-vulkan-drivers vulkan-tools libvulkan1
+            xvfb-run -a python3 -B scripts/platforms/consumer.py bundle "$EXPECTED"
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            python -B scripts/platforms/consumer.py bundle "$EXPECTED"
+          else
+            python3 -B scripts/platforms/consumer.py bundle "$EXPECTED"
+          fi
+
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'zigrok/MonoGame' &&
+      github.ref == 'refs/heads/develop' && github.ref_protected && inputs.stage_run != ''
+    runs-on: ubuntu-24.04
+    environment: nuget-platform-preview
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      RUN_ID: ${{ inputs.stage_run }}
+      DIGEST: ${{ vars.APPROVED_PLATFORM_SHA256 }}
+    steps:
+      - name: Require the approved successful staging run on the same protected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED: ${{ vars.APPROVED_PLATFORM_RUN }}
+          COMMIT: ${{ vars.APPROVED_PLATFORM_COMMIT }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$RUN_ID" == "$APPROVED" && "$GITHUB_SHA" == "$COMMIT" && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" '.event == "workflow_dispatch" and .head_sha == $sha and
+              .head_branch == "develop" and .head_repository.full_name == "zigrok/MonoGame" and
+              .path == ".github/workflows/platforms.yml" and .conclusion == "success"'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: companions-${{ inputs.stage_run }}
+          path: bundle
+          run-id: ${{ inputs.stage_run }}
+          github-token: ${{ github.token }}
+      - run: |
+          python3 -B scripts/platforms/package.py pair
+          python3 -B scripts/platforms/package.py check bundle "$DIGEST"
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push only missing members of the frozen five-package batch
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: python3 -B scripts/platforms/package.py publish bundle "$DIGEST"
