@@ -37,14 +37,29 @@ class GateTests(unittest.TestCase):
                 p.pack_runtime("Metal", Path(directory), Path(directory), "a" * 40)
             run.assert_not_called()
 
+    def test_embedded_notice_pin(self):
+        with TemporaryDirectory() as directory, patch.object(p.sdl_notices, "COMMON", {}), \
+                patch.object(p.sdl_notices, "EXTRA", {3: {"file.c": (2, 3)}}):
+            root = Path(directory)
+            expected = b"SDL3 / file.c\n\n/* notice\npermission */\n"
+            with patch.dict(p.sdl_notices.DIGESTS, {3: sha256(expected).hexdigest()}):
+                source = root / "file.c"
+                source.write_bytes(b"code\n/* notice\npermission */\ncode\n")
+                self.assertEqual(p.sdl_notices.collect(root, 3), expected)
+                source.write_bytes(b"code\n/* notice */\ncode\n")
+                with self.assertRaisesRegex(ValueError, "embedded SDL3"):
+                    p.sdl_notices.collect(root, 3)
+
     def test_release_batch(self):
         package = p.PREFIX + "Vulkan"
         commit = "a" * 40
+        notice = "licenses/SDL3-dependencies.txt"
+        assets = {"LICENSE.txt": b"license", notice: b"embedded"}
 
         def fixture(change=None, signature=False):
             data = io.BytesIO()
             entries = {name: b"standard" for name in p.STANDARD}
-            entries["LICENSE.txt"] = b"license"
+            entries.update(assets)
             entries[package + ".nuspec"] = f"""<package><metadata>
                 <id>{package}</id><version>{p.VERSION}</version>
                 <authors>MonoGame Team,Zigrok</authors><license type="expression">MS-PL</license>
@@ -65,7 +80,7 @@ class GateTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory, patch.object(p, "IDS", [package]), \
                 patch.dict(p.BACKENDS, {"Vulkan": ("linux-x64",)}), \
-                patch.object(p, "common", return_value={"LICENSE.txt": b"license"}), \
+                patch.object(p, "common", return_value=assets), \
                 patch.object(p.release, "existing") as existing:
             root = Path(directory)
             path = root / p.filename(package)
@@ -81,6 +96,7 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Conflicting"):
                 p.verify(root, commit, "publish", digest)
             for change in (lambda files: files.update({"LICENSE.txt": b"changed"}),
+                           lambda files: files.update({notice: b"changed"}),
                            lambda files: files.update({"extra.dll": b"unexpected"}),
                            lambda files: files.update({"license.txt": b"duplicate"}),
                            lambda files: files.update({package + ".nuspec": files[package + ".nuspec"].replace(

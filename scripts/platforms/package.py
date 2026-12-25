@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
+import sdl_notices
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "nuget"))
@@ -86,13 +88,19 @@ def notices(backend):
     if backend in ("Metal", "Vulkan"):
         paths["SPIRV-Cross.txt"] = ext / "spirv-cross/LICENSE"
         paths["KhronosFreeUse.txt"] = ext / "spirv-cross/LICENSES/LicenseRef-KhronosFreeUse.txt"
+    # SDL also embeds Khronos headers in the non-Vulkan builds.
+    paths.update({"MIT.txt": ext / "vulkan-headers/LICENSES/MIT.txt",
+                  "Apache-2.0.txt": ext / "vulkan-headers/LICENSES/Apache-2.0.txt"})
     if backend == "Vulkan":
         paths.update({"Volk.txt": ext / "volk/LICENSE.md", "VMA.txt": ext / "vma/LICENSE.txt",
                       "Vulkan-Headers.txt": ext / "vulkan-headers/LICENSE.md",
-                      "MIT.txt": ext / "vulkan-headers/LICENSES/MIT.txt",
-                      "Apache-2.0.txt": ext / "vulkan-headers/LICENSES/Apache-2.0.txt",
                       "MoltenVK.txt": HERE / "MoltenVK.txt"})
-    return {"licenses/" + name: path.read_bytes() for name, path in paths.items()}
+    files = {"licenses/" + name: path.read_bytes() for name, path in paths.items()}
+    for version in (2, 3):
+        name = f"SDL{version}"
+        if name + ".txt" in paths:
+            files[f"licenses/{name}-dependencies.txt"] = sdl_notices.collect(paths[name + ".txt"].parent, version)
+    return files
 
 
 def common(package):

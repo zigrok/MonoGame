@@ -13,6 +13,12 @@ while merging this extension if a new managed preview is not intended.
 | Zigrok.MonoGame.Runtime.Headless | 5 | Windows and Linux x64/arm64 plus universal macOS, SDL3 |
 | Zigrok.MonoGame.Framework.iOS | 0 | GLES framework with Apple targets and exact OpenAL dependency |
 
+Runtime packages include `licenses/SDL3-dependencies.txt` plus the SDL2
+equivalent when applicable. These collect embedded notices across supported
+platforms, including HIDAPI under its original license. When updating SDL,
+review the upstream sources, line ranges and hashes in `sdl_notices.py`.
+Use a clean checkout with LF line endings for staging and verification.
+
 ## Stage and review
 
 1. Publish and index the matching managed release first. The workflow checks
