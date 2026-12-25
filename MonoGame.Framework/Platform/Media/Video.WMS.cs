@@ -1,6 +1,7 @@
 ﻿using SharpDX;
 using SharpDX.MediaFoundation;
 using System;
+using System.Runtime.InteropServices;
 
 namespace Microsoft.Xna.Framework.Media
 {
@@ -13,6 +14,14 @@ namespace Microsoft.Xna.Framework.Media
 
         MediaType _mediaType;
 
+        // MF_TOPOLOGY_ENABLE_XVP_FOR_PLAYBACK from mfidl.h is absent from SharpDX 4.2.
+        private static readonly Guid EnableVideoProcessor = new Guid("1967731F-CD78-42FC-B026-0992A56E5693");
+
+        // SharpDX 4.2 makes the MediaFactory wrapper internal.
+        [DllImport("mf.dll", ExactSpelling = true)]
+        private static extern int MFCreateSampleGrabberSinkActivate(
+            IntPtr mediaType, IntPtr callback, out IntPtr activate);
+
         private void PlatformInitialize()
         {
             if (Topology != null)
@@ -21,13 +30,16 @@ namespace Microsoft.Xna.Framework.Media
             MediaManagerState.CheckStartup();
 
             MediaFactory.CreateTopology(out _topology);
+            // H.264 can announce a padded decoder surface after playback starts. Let
+            // the video processor crop to the visible aperture when converting to RGB32.
+            _topology.Set(EnableVideoProcessor, 1);
 
             SharpDX.MediaFoundation.MediaSource mediaSource;
             {
                 SourceResolver resolver = new SourceResolver();
 
                 ObjectType otype;
-                ComObject source = resolver.CreateObjectFromURL(FileName, SourceResolverFlags.MediaSource, null, out otype);
+                var source = (ComObject)resolver.CreateObjectFromURL(FileName, SourceResolverFlags.MediaSource, null, out otype);
                 mediaSource = source.QueryInterface<SharpDX.MediaFoundation.MediaSource>();
                 resolver.Dispose();
                 source.Dispose();
@@ -57,8 +69,6 @@ namespace Microsoft.Xna.Framework.Media
                     var majorType = desc.MediaTypeHandler.MajorType;
                     if (majorType == MediaTypeGuids.Video)
                     {
-                        Activate activate;
-
                         SampleGrabber = new VideoSampleGrabber();
 
                         _mediaType = new MediaType();
@@ -68,8 +78,12 @@ namespace Microsoft.Xna.Framework.Media
                         // Specify that we want the data to come in as RGB32.
                         _mediaType.Set(MediaTypeAttributeKeys.Subtype, new Guid("00000016-0000-0010-8000-00AA00389B71"));
 
-                        MediaFactory.CreateSampleGrabberSinkActivate(_mediaType, SampleGrabber, out activate);
-                        outputNode.Object = activate;
+                        var callback = CppObject.ToCallbackPtr<SampleGrabberSinkCallback>(SampleGrabber);
+                        var result = new Result(MFCreateSampleGrabberSinkActivate(
+                            _mediaType.NativePointer, callback, out var pointer));
+                        result.CheckError();
+                        using (var activate = new Activate(pointer))
+                            outputNode.Object = activate;
                     }
 
                     if (majorType == MediaTypeGuids.Audio)

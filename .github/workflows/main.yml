@@ -270,6 +270,39 @@ jobs:
         env:
           DOTNET_SYSTEM_NET_SECURITY_NOREVOCATIONCHECKBYDEFAULT: 1 # android compilation is failing randomly due to downloads from microsofts website during it
           
+      - name: Run native DX12 and SDL3 tests on the Windows desktop
+        if: runner.environment == 'self-hosted' && runner.os == 'Windows'
+        timeout-minutes: 10
+        working-directory: Artifacts/Tests/WindowsDX12/Release
+        env:
+          CI: true
+        run: |
+          if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) {
+            throw 'Launch the runner in an interactive Windows session for SDL window tests.'
+          }
+          dotnet MonoGame.Tests.dll --where="cat == NativeSdl3 || cat == DX12Adapter" --timeout=60000 --labels=Before --result=dx12.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content -Raw dx12.xml
+          foreach ($method in 'EnumerateAdaptersWithoutRequiringAnOutput', 'NativeBackend_CreatesGraphicsDeviceAndRunsFrame') {
+            if (!$report.SelectSingleNode("//test-case[@methodname='$method' and @result='Passed']")) {
+              throw "Missing successful DX12 test: $method"
+            }
+          }
+
+      - name: Check WindowsDX video playback and disposal
+        if: runner.environment == 'self-hosted' && runner.os == 'Windows'
+        timeout-minutes: 5
+        working-directory: Artifacts/Tests/WindowsDX/Release
+        env:
+          CI: true
+        run: |
+          dotnet MonoGame.Tests.dll --where="class == MonoGame.Tests.VideoPlayerDisposalTest || cat == WindowsVideo" --timeout=60000 --labels=Before --result=video.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content -Raw video.xml
+          if (!$report.SelectSingleNode("//test-case[@methodname='DecodePaddedH264Frames' and @result='Passed']")) {
+            throw 'Missing successful WindowsDX video playback test.'
+          }
+
       - name: Run Tools Tests
         if: runner.os != 'Linux' || runner.arch != 'ARM64'
         run: |
@@ -302,6 +335,9 @@ jobs:
         if: runner.os != 'Linux'
         run: dotnet run --project build/Build.csproj -- --target=TestNuGet --framework net9.0
         env:
+          # Each CI version expands large tools. Runner temp is cleared between jobs.
+          NUGET_PACKAGES: ${{ runner.temp }}/template-packages
+          NUGET_HTTP_CACHE_PATH: ${{ runner.temp }}/template-http
           ACTIONS_RUNTIME_TOKEN: ${{ env.ACTIONS_RUNTIME_TOKEN }}
           ACTIONS_RUNTIME_URL: "${{ env.ACTIONS_RUNTIME_URL }}"           
 
@@ -439,6 +475,7 @@ jobs:
           uses: crazy-max/ghaction-github-runtime@v4
 
         - name: Push Nugets
+          if: github.repository != 'zigrok/MonoGame'
           run: dotnet run --project build/Build.csproj -- --target=Deploy
           env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -446,7 +483,7 @@ jobs:
             MARKETPLACE_PAT: ${{ secrets.MARKETPLACE_PAT }}
 
         - name: Make a Release
-          if: github.ref_type == 'tag'
+          if: github.repository != 'zigrok/MonoGame' && github.ref_type == 'tag'
           uses: ncipollo/release-action@v1
           with:
             name: 'MonoGame ${{ github.ref_name }}'

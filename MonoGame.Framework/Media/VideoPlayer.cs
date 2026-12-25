@@ -226,6 +226,11 @@ namespace Microsoft.Xna.Framework.Media
 
             _state = MediaState.Playing;
 
+            WaitForPlaybackStart(Thread.Sleep);
+        }
+
+        private void WaitForPlaybackStart(Action<int> wait)
+        {
             // XNA doesn't return until the video is playing
             const int retries = 5;
             const int sleepTimeFactor = 50;
@@ -238,7 +243,7 @@ namespace Microsoft.Xna.Framework.Media
                 }
                 var sleepTime = i*sleepTimeFactor;
                 Debug.WriteLine("State != MediaState.Playing ({0}) sleeping for {1} ms", i + 1, sleepTime);
-                Thread.Sleep(sleepTime); //Sleep for longer and longer times
+                wait(sleepTime); //Sleep for longer and longer times
             }
             if (State != MediaState.Playing )
             {

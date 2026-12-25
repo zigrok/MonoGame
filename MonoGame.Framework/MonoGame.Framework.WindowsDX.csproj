@@ -65,11 +65,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Version="4.0.1" Include="SharpDX" />
-    <PackageReference Version="4.0.1" Include="SharpDX.Direct2D1" />
-    <PackageReference Version="4.0.1" Include="SharpDX.Direct3D11" />
-    <PackageReference Version="4.0.1" Include="SharpDX.DXGI" />
-    <PackageReference Version="4.0.1" Include="SharpDX.XInput" />
+    <PackageReference Version="4.2.0" Include="SharpDX" />
+    <PackageReference Version="4.2.0" Include="SharpDX.Direct2D1" />
+    <PackageReference Version="4.2.0" Include="SharpDX.Direct3D11" />
+    <PackageReference Version="4.2.0" Include="SharpDX.DXGI" />
+    <PackageReference Version="4.2.0" Include="SharpDX.XInput" />
   </ItemGroup>
 
   <Import Project="Platform\DirectX.targets" />

@@ -1,0 +1,110 @@
+name: Framework packages
+on:
+  pull_request:
+    branches: [develop]
+  workflow_run:
+    workflows: [Build]
+    branches: [develop]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      stable:
+        description: 'Confirm stable version after preview review'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'zigrok/MonoGame' &&
+      (github.event_name == 'pull_request' ||
+       (github.ref == 'refs/heads/develop' && github.event.repository.default_branch == 'develop' &&
+        ((github.event_name == 'workflow_dispatch' && inputs.stable == '3.8.5') ||
+         (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.path == '.github/workflows/main.yml' &&
+          github.event.workflow_run.conclusion == 'success'))))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+      commit: ${{ steps.select.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a merged pull request on develop
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$sha" origin/develop
+          gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" |
+            jq -e --arg sha "$sha" 'any(.[]; .merged_at and .base.ref == "develop" and .merge_commit_sha == $sha)'
+      - id: select
+        run: |
+          version=$(python3 scripts/nuget/release.py version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.405'
+      - name: Validate packages and clean consumers
+        env:
+          VERSION: ${{ steps.select.outputs.version }}
+        run: |
+          echo '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' > global.json
+          mkdir -p "$RUNNER_TEMP/feed/release"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            mkdir "$RUNNER_TEMP/feed/preview"
+            candidate=$(python3 scripts/nuget/release.py preview)
+            bash scripts/nuget/pack.sh "$candidate" "$RUNNER_TEMP/feed/preview"
+          fi
+          bash scripts/nuget/pack.sh "$VERSION" "$RUNNER_TEMP/feed/release"
+          python3 scripts/nuget/test_release.py "$RUNNER_TEMP/feed/release" "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: packages-${{ github.run_id }}
+          path: ${{ runner.temp }}/feed/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: validate
+    if: >-
+      github.event_name != 'pull_request' && github.ref_protected &&
+      vars.NUGET_RELEASE_ENABLED == 'true' && vars.WINDOWSDX_REVIEWED == 'true'
+    runs-on: ubuntu-24.04
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'nuget-stable' || 'nuget-preview' }}
+    concurrency: nuget-${{ needs.validate.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-${{ github.run_id }}
+          path: ${{ runner.temp }}/feed
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish only verified packages
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: python3 scripts/nuget/release.py publish "$RUNNER_TEMP/feed/release" "$VERSION"

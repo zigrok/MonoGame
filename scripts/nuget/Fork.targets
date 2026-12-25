@@ -1,0 +1,24 @@
+<Project>
+  <!-- Imported only by the fork packaging command. Keep assembly identity aligned with the release train. -->
+  <PropertyGroup>
+    <PackageId>Zigrok.$(MSBuildProjectName)</PackageId>
+    <Authors>MonoGame Team;Zigrok</Authors>
+    <RepositoryUrl>https://github.com/zigrok/MonoGame</RepositoryUrl>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <RepositoryType>git</RepositoryType>
+    <Description>Zigrok fork of $(MSBuildProjectName). $(Description) Native and Browser require separate runtime binaries.</Description>
+    <PackageReadmeFile>FORK.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="../README-packages.md" />
+    <None Include="$(MSBuildThisFileDirectory)FORK.md;../LICENSE.txt;../THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+    <Content Update="$(MSBuildProjectName).targets" Pack="true" PackagePath="build/$(PackageId).targets" />
+  </ItemGroup>
+  <Target Name="CheckFrameworkIdentity" AfterTargets="Build">
+    <GetAssemblyIdentity AssemblyFiles="$(TargetPath)">
+      <Output TaskParameter="Assemblies" ItemName="_FrameworkIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'%(_FrameworkIdentity.Version)' != '3.8.5.0'"
+           Text="Expected MonoGame.Framework 3.8.5.0, got %(_FrameworkIdentity.Version)." />
+  </Target>
+</Project>

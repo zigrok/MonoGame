@@ -28,7 +28,7 @@ namespace Microsoft.Xna.Framework.Media
             {
                 SourceResolver resolver = new SourceResolver();
 
-                ComObject source = resolver.CreateObjectFromURL(FilePath, SourceResolverFlags.MediaSource);
+                var source = (ComObject)resolver.CreateObjectFromURL(FilePath, SourceResolverFlags.MediaSource);
                 mediaSource = source.QueryInterface<SharpDX.MediaFoundation.MediaSource>();
                 resolver.Dispose();
                 source.Dispose();
