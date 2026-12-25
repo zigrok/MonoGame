@@ -289,6 +289,20 @@ jobs:
             }
           }
 
+      - name: Check WindowsDX video playback and disposal
+        if: runner.environment == 'self-hosted' && runner.os == 'Windows'
+        timeout-minutes: 5
+        working-directory: Artifacts/Tests/WindowsDX/Release
+        env:
+          CI: true
+        run: |
+          dotnet MonoGame.Tests.dll --where="class == MonoGame.Tests.VideoPlayerDisposalTest || cat == WindowsVideo" --timeout=60000 --labels=Before --result=video.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content -Raw video.xml
+          if (!$report.SelectSingleNode("//test-case[@methodname='DecodePaddedH264Frames' and @result='Passed']")) {
+            throw 'Missing successful WindowsDX video playback test.'
+          }
+
       - name: Run Tools Tests
         if: runner.os != 'Linux' || runner.arch != 'ARM64'
         run: |

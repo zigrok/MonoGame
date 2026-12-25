@@ -14,6 +14,9 @@ namespace Microsoft.Xna.Framework.Media
 
         MediaType _mediaType;
 
+        // MF_TOPOLOGY_ENABLE_XVP_FOR_PLAYBACK from mfidl.h is absent from SharpDX 4.2.
+        private static readonly Guid EnableVideoProcessor = new Guid("1967731F-CD78-42FC-B026-0992A56E5693");
+
         // SharpDX 4.2 makes the MediaFactory wrapper internal.
         [DllImport("mf.dll", ExactSpelling = true)]
         private static extern int MFCreateSampleGrabberSinkActivate(
@@ -27,6 +30,9 @@ namespace Microsoft.Xna.Framework.Media
             MediaManagerState.CheckStartup();
 
             MediaFactory.CreateTopology(out _topology);
+            // H.264 can announce a padded decoder surface after playback starts. Let
+            // the video processor crop to the visible aperture when converting to RGB32.
+            _topology.Set(EnableVideoProcessor, 1);
 
             SharpDX.MediaFoundation.MediaSource mediaSource;
             {
