@@ -42,6 +42,43 @@ def libraries(backend):
             yield rid, sdl, f"{rid}/sdl{sdl}/{LIB[rid.split('-')[0]]}"
 
 
+def check_headless_elf(data, rid):
+    # GCC may materialize the adapter name using overlapping vector loads.
+    # Inspect the exported constant getter instead, even on a foreign host.
+    # Pinned Linux Release builds use ELF64 little endian and may enable CET/BTI.
+    table, = struct.unpack_from("<Q", data, 40)
+    stride, count = struct.unpack_from("<HH", data, 58)
+    require(stride == 64 and table + count * stride <= len(data), "Invalid ELF section table")
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, table + i * stride) for i in range(count)]
+    for _, kind, _, _, offset, size, link, _, _, entry in sections:
+        if kind != 11:  # SHT_DYNSYM
+            continue
+        require(entry == 24 and size % entry == 0 and offset + size <= len(data), "Invalid ELF exports")
+        require(link < count and sections[link][1] == 3, "Invalid ELF string table")
+        strings, span = sections[link][4:6]
+        require(strings + span <= len(data), "Truncated ELF string table")
+        for pos in range(offset, offset + size, entry):
+            name, info, visibility, index, address, length = struct.unpack_from("<IBBHQQ", data, pos)
+            if not data.startswith(b"MGP_Platform_GetGraphicsBackend\0", strings + name, strings + span):
+                continue
+            require(0 < index < count, "Invalid ELF export section")
+            _, _, flags, base, start, extent, *_ = sections[index]
+            require(info == 0x12 and visibility == 0 and flags & 4 and base <= address
+                    and address + length <= base + extent and start + extent <= len(data),
+                    "Expected exported graphics backend function")
+            begin = start + address - base
+            code = data[begin:begin + length]
+            if rid == "linux-x64":
+                # endbr64 (optional), mov eax, 6, ret
+                valid = code.removeprefix(bytes.fromhex("f3 0f 1e fa")) == bytes.fromhex("b8 06 00 00 00 c3")
+            else:
+                # bti c (optional), mov w0, 6, ret
+                valid = code.removeprefix(bytes.fromhex("5f 24 03 d5")) == bytes.fromhex("c0 00 80 52 c0 03 5f d6")
+            require(valid, "Expected Headless graphics backend (6)")
+            return
+    raise ValueError("Missing ELF graphics backend export")
+
+
 def check_binary(data, rid, backend, sdl):
     """Check the actual native format, architecture and expected ABI exports, even across hosts."""
     require(rid in BACKENDS[backend], "Invalid platform")
@@ -53,9 +90,8 @@ def check_binary(data, rid, backend, sdl):
             cpu, _, start, size = struct.unpack_from(">4I", data, index)
             require(start + size <= len(data) and struct.unpack_from("<II", data, start) == (0xfeedfacf, cpu)
                     and struct.unpack_from("<I", data, start + 12)[0] == 6, "Invalid Mach-O dylib slice")
-            check_symbols(data[start:start + size], backend, sdl)
+            check_symbols(data[start:start + size], backend, sdl, rid)
         return
-    check_symbols(data, backend, sdl)
     if rid.startswith("win"):
         offset = struct.unpack_from("<I", data, 60)[0]
         require(data[:2] == b"MZ" and data[offset:offset+4] == b"PE\0\0"
@@ -64,16 +100,20 @@ def check_binary(data, rid, backend, sdl):
     elif rid.startswith("linux"):
         require(data[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<HH", data, 16)
                 == (3, 62 if rid == "linux-x64" else 183), f"Not a {rid} shared object")
+    check_symbols(data, backend, sdl, rid)
 
 
-def check_symbols(data, backend, sdl):
+def check_symbols(data, backend, sdl, rid):
     # Also check both slices of universal builds and cross-compiled Windows
     # binaries. Native-host jobs call the APIs to verify their return values.
     for name in (b"MGP_Platform_GetGraphicsBackend", b"MGP_Platform_GetSdlVersion", b"MGG_GraphicsDevice_Create"):
         require(name + b"\0" in data, f"Missing native export {name}")
     marker = {"Headless": b"MonoGame Headless Adapter", "Metal": b"MTLCopyAllDevices",
               "DX12": b"D3D12CreateDevice", "Vulkan": b"MGG_Vulkan.cpp"}[backend]
-    require(marker in data, "Incorrect backend for " + backend)
+    if backend == "Headless" and rid.startswith("linux"):
+        check_headless_elf(data, rid)
+    else:
+        require(marker in data, "Incorrect backend for " + backend)
     # The pinned SDL2 implementation of SDL_GetVersion always checks this hint.
     require((b"SDL_LEGACY_VERSION" in data) == (sdl == 2), "Incorrect SDL variant")
 

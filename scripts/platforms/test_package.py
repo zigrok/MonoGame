@@ -30,6 +30,33 @@ class GateTests(unittest.TestCase):
             with self.subTest(rid=rid, backend=backend, sdl=sdl), self.assertRaises(ValueError):
                 p.check_binary(linux(3), rid, backend, sdl)
 
+    def test_headless_elf_uses_exported_backend_not_adapter_text(self):
+        for machine, rid, code in [
+            (62, "linux-x64", "f3 0f 1e fa b8 06 00 00 00 c3"),
+            (183, "linux-arm64", "5f 24 03 d5 c0 00 80 52 c0 03 5f d6"),
+        ]:
+            with self.subTest(rid=rid):
+                # Minimal ELF sections for dynamic symbols, string table and executable code.
+                data = bytearray(512)
+                data[:6] = b"\x7fELF\x02\x01"
+                struct.pack_into("<HH", data, 16, 3, machine)
+                struct.pack_into("<Q", data, 40, 64)
+                struct.pack_into("<HH", data, 58, 64, 4)
+                struct.pack_into("<IIQQQQIIQQ", data, 128, 0, 11, 0, 0, 320, 24, 2, 0, 8, 24)
+                struct.pack_into("<IIQQQQ", data, 192, 0, 3, 0, 0, 344, 140)
+                struct.pack_into("<IIQQQQ", data, 256, 0, 1, 6, 4096, 496, 16)
+                body = bytes.fromhex(code)
+                struct.pack_into("<IBBHQQ", data, 320, 1, 0x12, 0, 3, 4096, len(body))
+                names = b"MGP_Platform_GetGraphicsBackend\0MGP_Platform_GetSdlVersion\0MGG_GraphicsDevice_Create\0"
+                data[345:345 + len(names)] = names
+                data[496:496 + len(body)] = body
+                data.extend(b"MonoGame HeadlesHeadless Adapter")
+                p.check_binary(data, rid, "Headless", 3)
+                data[501] ^= 1
+                data.extend(b"MonoGame Headless Adapter")
+                with self.assertRaisesRegex(ValueError, "Expected Headless"):
+                    p.check_binary(data, rid, "Headless", 3)
+
     def test_reject_missing_runtime_before_pack(self):
         with TemporaryDirectory() as directory, patch.object(p, "common", return_value={}), \
                 patch.object(p.subprocess, "run") as run:

@@ -78,6 +78,42 @@ def smoke(feed, package, root, mode):
                            check=True, timeout=90, cwd=output, env=env)
 
 
+def cross_publish(feed, root):
+    """Exercise an SDK class library without the consuming application's target RID."""
+    root = root.resolve()
+    package = PREFIX + "Headless"
+    reference = f'<PackageReference Include="{package}" Version="[{VERSION}]"/>'
+    library = root / "Library"
+    library.mkdir()
+    (library / "Library.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup>{reference}</ItemGroup>
+</Project>""")
+    with ZipFile(feed / filename(package)) as archive:
+        expected = archive.read("buildTransitive/native/linux-x64/sdl3/libmgruntime.so")
+    for kind, direct in (("Exe", ""), ("WinExe", reference)):
+        app = root / kind
+        app.mkdir()
+        project = app / "Application.csproj"
+        project.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>{kind}</OutputType>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>NU1608;NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Library/Library.csproj"/>{direct}</ItemGroup>
+</Project>""")
+        (app / "Program.cs").write_text(PROGRAM)
+        run("dotnet", "publish", project, "-r", "linux-x64", "--self-contained", "true",
+            "-c", "Release", "-o", app / "output", cwd=app)
+        require(not list((library / "bin").rglob("*mgruntime*")), "Class library copied a native runtime")
+        for folder in (app / "bin/Release/net10.0/linux-x64", app / "output"):
+            files = list(folder.rglob("*mgruntime*"))
+            require(files == [folder / "libmgruntime.so"] and files[0].read_bytes() == expected,
+                    f"Wrong native assets for cross-target {kind} in {folder}")
+
+
 def test(feed, root, indexed):
     (root / "global.json").write_text('{"sdk":{"version":"10.0.405","rollForward":"disable"}}')
     os.environ["NUGET_PACKAGES"] = str(root / "cache")
@@ -101,6 +137,7 @@ def test(feed, root, indexed):
             if backend != "Headless":
                 smoke(feed, PREFIX + backend, root, "Dual")
     if SYSTEM == "osx":
+        cross_publish(feed, root)
         smoke(feed, IOS, root, "")
 
 

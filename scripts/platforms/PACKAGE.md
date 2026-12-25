@@ -13,9 +13,10 @@ framework on the same version. Do not mix packages providing MonoGame.Framework.
   with SDL_VIDEODRIVER=dummy and SDL_AUDIODRIVER=dummy.
 
 The desktop packages depend on Zigrok.MonoGame.Framework.Native and support
-x64 and arm64, with universal libraries on macOS. Builds without an explicit
-runtime identifier select the SDK host. The default ZigrokSdlMode is Sdl3Only.
-Set that MSBuild property to Dual in all consuming projects to copy SDL2 under
+x64 and arm64, with universal libraries on macOS. An executable selects and copies native files,
+including when it references the runtime through a class library. Without
+an explicit runtime identifier the executable selects the SDK host. The default ZigrokSdlMode is Sdl3Only.
+Set that MSBuild property to Dual in each executable project to copy SDL2 under
 the canonical name and SDL3 with a -sdl3 suffix. To use the latter, register a
 DllImport resolver for mgruntime on the framework assembly before the first
 native call. Headless supports SDL3 only. Use clean output and publish directories

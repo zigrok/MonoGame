@@ -1,7 +1,12 @@
 <Project>
   <!-- Native P/Invoke uses one canonical filename. Keeping both inputs outside
        runtimes/ prevents SDK RID probing from also copying the unselected SDL. -->
+  <!-- A class library can be built without the executable's target RID.
+       Let buildTransitive carry selection to each consuming application. -->
   <PropertyGroup>
+    <_ZigrokApplication Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">true</_ZigrokApplication>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_ZigrokApplication)' == 'true'">
     <ZigrokSdlMode Condition="'$(ZigrokSdlMode)' == ''">Sdl3Only</ZigrokSdlMode>
     <_ZigrokRid>$(RuntimeIdentifier)</_ZigrokRid>
     <_ZigrokRid Condition="'$(_ZigrokRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_ZigrokRid>
@@ -13,14 +18,15 @@
     <_ZigrokSdl3Name>$(_ZigrokLibrary)</_ZigrokSdl3Name>
     <_ZigrokSdl3Name Condition="'$(ZigrokSdlMode)' == 'Dual'">$(_ZigrokLibrary.Replace('mgruntime', 'mgruntime-sdl3'))</_ZigrokSdl3Name>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(_ZigrokApplication)' == 'true'">
     <_ZigrokBackend Include="@BACKEND@" />
     <None Include="$(_ZigrokDir)/sdl2/$(_ZigrokLibrary)" Link="$(_ZigrokLibrary)" Condition="'$(ZigrokSdlMode)' == 'Dual'"
           CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" Visible="false" />
     <None Include="$(_ZigrokDir)/sdl3/$(_ZigrokLibrary)" Link="$(_ZigrokSdl3Name)"
           CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" Visible="false" />
   </ItemGroup>
-  <Target Name="ValidateZigrokRuntime" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
+  <Target Name="ValidateZigrokRuntime" Condition="'$(_ZigrokApplication)' == 'true'"
+          BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
     <Error Condition="'@(_ZigrokBackend->Count())' != '1'" Text="Reference exactly one Zigrok.MonoGame.Runtime backend per application." />
     <Error Condition="'$(ZigrokSdlMode)' != 'Sdl3Only' and '$(ZigrokSdlMode)' != 'Dual'"
            Text="Set ZigrokSdlMode to Sdl3Only or Dual." />
