@@ -39,7 +39,9 @@ def dependencies(sdl, arch):
                "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"]
     suffix = ""
     if SYSTEM == "win":
-        options += ["-G", "Visual Studio 17 2022", "-A", arch,
+        # Let CMake discover the installed Visual Studio generation. Match
+        # the v143 toolset used by the runtime projects on both architectures.
+        options += ["-A", arch, "-T", "v143",
                     "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"]
         suffix = arch
     if SYSTEM == "osx":

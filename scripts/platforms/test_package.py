@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+import build
 import package as p
 
 
@@ -18,6 +19,19 @@ def linux(sdl):
 
 
 class GateTests(unittest.TestCase):
+    def test_windows_dependencies_use_installed_visual_studio(self):
+        with TemporaryDirectory() as root, patch.object(build, "ENGINE", Path(root)), \
+                patch.object(build, "SYSTEM", "win"), patch.object(build, "run") as run:
+            for arch in ("x64", "arm64"):
+                run.reset_mock()
+                build.dependencies(3, arch)
+                configure = [c.args for c in run.call_args_list if c.args[:2] == ("cmake", "-S")]
+                self.assertEqual(len(configure), 2)
+                for args in configure:
+                    self.assertNotIn("-G", args)
+                    self.assertEqual(args[args.index("-A") + 1], arch)
+                    self.assertEqual(args[args.index("-T") + 1], "v143")
+
     def test_expected_matrix(self):
         self.assertEqual(len(p.IDS), 5)
         self.assertEqual({k: len(list(p.libraries(k))) for k in p.BACKENDS},
