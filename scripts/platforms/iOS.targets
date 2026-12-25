@@ -1,0 +1,15 @@
+<Project>
+  <Import Project="../nuget/Fork.targets" />
+  <PropertyGroup>
+    <Description>Zigrok fork of MonoGame for iOS and iPadOS using OpenGL ES.</Description>
+    <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="$(MSBuildThisFileDirectory)../nuget/FORK.md" />
+    <None Include="$(MSBuildThisFileDirectory)PACKAGE.md" Pack="true" PackagePath="/" />
+    <Content Remove="MonoGame.Framework.iOS.targets" />
+    <None Remove="MonoGame.Framework.iOS.targets" />
+    <None Include="MonoGame.Framework.iOS.targets" Pack="true" PackagePath="build/$(PackageId).targets" />
+    <PackageReference Update="MonoGame.Library.OpenAL" Version="[1.24.3.2]" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,6 @@
+MoltenVK 1.4.1 from the macOS Vulkan SDK 1.4.350.0
+Copyright (c) 2015-2025 The Brenwill Workshop Ltd. (http://www.brenwill.com)
+https://github.com/KhronosGroup/MoltenVK/tree/db445ff2042d9ce348c439ad8451112f354b8d2a
+
+Licensed under the Apache License, Version 2.0. The complete license text
+is included in Apache-2.0.txt. The Vulkan runtime links MoltenVK statically.

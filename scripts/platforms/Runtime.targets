@@ -1,0 +1,37 @@
+<Project>
+  <!-- Native P/Invoke uses one canonical filename. Keeping both inputs outside
+       runtimes/ prevents SDK RID probing from also copying the unselected SDL. -->
+  <PropertyGroup>
+    <ZigrokSdlMode Condition="'$(ZigrokSdlMode)' == ''">Sdl3Only</ZigrokSdlMode>
+    <_ZigrokRid>$(RuntimeIdentifier)</_ZigrokRid>
+    <_ZigrokRid Condition="'$(_ZigrokRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_ZigrokRid>
+    <_ZigrokRid Condition="'$(_ZigrokRid)' == 'osx-arm64' or '$(_ZigrokRid)' == 'osx-x64'">osx</_ZigrokRid>
+    <_ZigrokLibrary Condition="'$(_ZigrokRid)' == 'win-x64' or '$(_ZigrokRid)' == 'win-arm64'">mgruntime.dll</_ZigrokLibrary>
+    <_ZigrokLibrary Condition="'$(_ZigrokRid)' == 'linux-x64' or '$(_ZigrokRid)' == 'linux-arm64'">libmgruntime.so</_ZigrokLibrary>
+    <_ZigrokLibrary Condition="'$(_ZigrokRid)' == 'osx'">libmgruntime.dylib</_ZigrokLibrary>
+    <_ZigrokDir>$(MSBuildThisFileDirectory)native/$(_ZigrokRid)</_ZigrokDir>
+    <_ZigrokSdl3Name>$(_ZigrokLibrary)</_ZigrokSdl3Name>
+    <_ZigrokSdl3Name Condition="'$(ZigrokSdlMode)' == 'Dual'">$(_ZigrokLibrary.Replace('mgruntime', 'mgruntime-sdl3'))</_ZigrokSdl3Name>
+  </PropertyGroup>
+  <ItemGroup>
+    <_ZigrokBackend Include="@BACKEND@" />
+    <None Include="$(_ZigrokDir)/sdl2/$(_ZigrokLibrary)" Link="$(_ZigrokLibrary)" Condition="'$(ZigrokSdlMode)' == 'Dual'"
+          CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" Visible="false" />
+    <None Include="$(_ZigrokDir)/sdl3/$(_ZigrokLibrary)" Link="$(_ZigrokSdl3Name)"
+          CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" Visible="false" />
+  </ItemGroup>
+  <Target Name="ValidateZigrokRuntime" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
+    <Error Condition="'@(_ZigrokBackend->Count())' != '1'" Text="Reference exactly one Zigrok.MonoGame.Runtime backend per application." />
+    <Error Condition="'$(ZigrokSdlMode)' != 'Sdl3Only' and '$(ZigrokSdlMode)' != 'Dual'"
+           Text="Set ZigrokSdlMode to Sdl3Only or Dual." />
+    <Error Condition="'$(_ZigrokLibrary)' == '' or !Exists('$(_ZigrokDir)/sdl3/$(_ZigrokLibrary)')"
+           Text="Unsupported or incomplete @BACKEND@ runtime for '$(_ZigrokRid)'." />
+    <Error Condition="'$(ZigrokSdlMode)' == 'Dual' and !Exists('$(_ZigrokDir)/sdl2/$(_ZigrokLibrary)')"
+           Text="No SDL2 fallback for @BACKEND@ on '$(_ZigrokRid)'." />
+    <ItemGroup>
+      <_ZigrokFramework Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'MonoGame.Framework'" />
+    </ItemGroup>
+    <Error Condition="'@(_ZigrokFramework->Count())' != '1' or '@(_ZigrokFramework->'%(NuGetPackageId)')' != 'Zigrok.MonoGame.Framework.Native' or '@(_ZigrokFramework->'%(NuGetPackageVersion)')' != '@VERSION@'"
+           Text="The @BACKEND@ runtime requires exactly Zigrok.MonoGame.Framework.Native @VERSION@." />
+  </Target>
+</Project>
