@@ -270,6 +270,25 @@ jobs:
         env:
           DOTNET_SYSTEM_NET_SECURITY_NOREVOCATIONCHECKBYDEFAULT: 1 # android compilation is failing randomly due to downloads from microsofts website during it
           
+      - name: Run native DX12 and SDL3 tests on the Windows desktop
+        if: runner.environment == 'self-hosted' && runner.os == 'Windows'
+        timeout-minutes: 10
+        working-directory: Artifacts/Tests/WindowsDX12/Release
+        env:
+          CI: true
+        run: |
+          if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) {
+            throw 'Launch the runner in an interactive Windows session for SDL window tests.'
+          }
+          dotnet MonoGame.Tests.dll --where="cat == NativeSdl3 || cat == DX12Adapter" --timeout=60000 --labels=Before --result=dx12.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content -Raw dx12.xml
+          foreach ($method in 'EnumerateAdaptersWithoutRequiringAnOutput', 'NativeBackend_CreatesGraphicsDeviceAndRunsFrame') {
+            if (!$report.SelectSingleNode("//test-case[@methodname='$method' and @result='Passed']")) {
+              throw "Missing successful DX12 test: $method"
+            }
+          }
+
       - name: Run Tools Tests
         if: runner.os != 'Linux' || runner.arch != 'ARM64'
         run: |

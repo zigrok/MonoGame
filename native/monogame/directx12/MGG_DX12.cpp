@@ -152,7 +152,8 @@ struct MGG_GraphicsAdapter
 
 	DXGI_ADAPTER_DESC1 desc;
 
-	MGG_DisplayMode current = { MGSurfaceFormat::Color, 0, 0 };
+	MGG_DisplayMode current = { MGSurfaceFormat::Color, 1, 1 };
+	void* monitor = nullptr;
 
 	std::vector<MGG_DisplayMode> modes;
 };
@@ -459,76 +460,64 @@ void MGG_GraphicsAdapter_GetInfo(MGG_GraphicsAdapter* adapter, MGG_GraphicsAdapt
 	info.VendorId = adapter->desc.VendorId;
 	info.SubSystemId = adapter->desc.SubSysId;
 	info.Revision = adapter->desc.Revision;
-	info.MonitorHandle = 0;
-
-	MGG_DisplayMode currentDisplayMode
-	{
-		MGSurfaceFormat::Color, 1, 1,
-	};
-
 	if (adapter->modes.size() == 0)
 	{
 #if defined(_GAMING_XBOX)
 
 #else
-		UINT i = 0;
-		IDXGIOutput* pOutput;
-		while (adapter->adapter->EnumOutputs(i, &pOutput) != DXGI_ERROR_NOT_FOUND)
+		for (UINT i = 0; ; ++i)
 		{
-			DXGI_OUTPUT_DESC desc;
-			pOutput->GetDesc(&desc);
+			// Session 0 can create a WARP device but returns DXGI_ERROR_NOT_CURRENTLY_AVAILABLE
+			// instead of DXGI_ERROR_NOT_FOUND when enumerating outputs.
+			Microsoft::WRL::ComPtr<IDXGIOutput> output;
+			if (FAILED(adapter->adapter->EnumOutputs(i, output.GetAddressOf())) || !output)
+				break;
 
-			// The first output device is the primary monitor on the desktop.
+			DXGI_OUTPUT_DESC desc{};
+			if (FAILED(output->GetDesc(&desc)))
+				continue;
+
 			if (i == 0)
 			{
-				info.MonitorHandle = desc.Monitor;
-
-				currentDisplayMode.width = desc.DesktopCoordinates.right - desc.DesktopCoordinates.left;
-				currentDisplayMode.height = desc.DesktopCoordinates.bottom - desc.DesktopCoordinates.top;
-				currentDisplayMode.format = MGSurfaceFormat::Color;
+				adapter->monitor = desc.Monitor;
+				adapter->current.width = desc.DesktopCoordinates.right - desc.DesktopCoordinates.left;
+				adapter->current.height = desc.DesktopCoordinates.bottom - desc.DesktopCoordinates.top;
 			}
 
-			UINT num = 0;
-			DXGI_FORMAT format = DXGI_FORMAT_R8G8B8A8_UNORM;
-			UINT flags = DXGI_ENUM_MODES_INTERLACED;
-			pOutput->GetDisplayModeList(format, flags, &num, 0);
+			UINT count = 0;
+			const auto format = DXGI_FORMAT_R8G8B8A8_UNORM;
+			const UINT flags = DXGI_ENUM_MODES_INTERLACED;
+			if (FAILED(output->GetDisplayModeList(format, flags, &count, nullptr)) || !count)
+				continue;
 
-			DXGI_MODE_DESC* pDescs = new DXGI_MODE_DESC[num];
-			pOutput->GetDisplayModeList(format, flags, &num, pDescs);
+			// A display change between queries can invalidate the count.
+			std::vector<DXGI_MODE_DESC> modes(count);
+			if (FAILED(output->GetDisplayModeList(format, flags, &count, modes.data())))
+				continue;
 
-            for (UINT j = 0; j < num; j++)
+			for (UINT j = 0; j < count; ++j)
 			{
-				MGG_DisplayMode mode;
-				mode.width = pDescs[j].Width;
-				mode.height = pDescs[j].Height;
-				mode.format = MGSurfaceFormat::Color;
-
+				const auto& descMode = modes[j];
 				bool found = false;
-				for (auto m : adapter->modes)
+				for (const auto& mode : adapter->modes)
 				{
-					if (m.width == mode.width &&
-						m.height == mode.height)
+					if (mode.width == descMode.Width && mode.height == descMode.Height)
 					{
 						found = true;
 						break;
 					}
 				}
-
 				if (!found)
-					adapter->modes.push_back(mode);
+					adapter->modes.push_back({ MGSurfaceFormat::Color, (mgint)descMode.Width, (mgint)descMode.Height });
 			}
-
-			delete[] pDescs;
-
-			pOutput->Release();
-			++i;
 		}
 #endif
 	}
 
 	info.DisplayModeCount = adapter->modes.size();
 	info.DisplayModes = adapter->modes.data();
-	info.CurrentDisplayMode = currentDisplayMode;
+	info.MonitorHandle = adapter->monitor;
+	info.CurrentDisplayMode = adapter->current;
 }
 
 MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_GraphicsAdapter* adapter)
