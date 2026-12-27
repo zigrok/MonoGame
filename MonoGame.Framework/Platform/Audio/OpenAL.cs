@@ -192,7 +192,9 @@ namespace MonoGame.OpenAL
 
     internal class AL
     {
-#if !IOS
+#if TVOS
+        internal const string LibraryName = "/System/Library/Frameworks/OpenAL.framework/OpenAL";
+#elif !IOS
         internal const string LibraryName = "openal";
 #else
         internal const string LibraryName = "__Internal";

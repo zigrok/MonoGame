@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-tvos27.3</TargetFramework>
+    <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
+    <!-- Reuse the UIKit and GLES backend. The SDK also defines TVOS. -->
+    <DefineConstants>IOS;GLES;STBSHARP_INTERNAL</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <MGOpenGL>GLES</MGOpenGL>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <Import Project="AppleMobile.targets" />
+  <ItemGroup>
+    <!-- File system watching is unavailable on tvOS. -->
+    <Compile Remove="Graphics/Effect/EffectHotReloadService.cs" />
+    <Compile Include="Platform/Input/GamePad.tvOS.cs" />
+    <Compile Include="Platform/Input/KeyboardInput.Default.cs" />
+    <Compile Include="Platform/Input/MessageBox.Default.cs" />
+    <Compile Include="Platform/Media/Song.iOS.cs" />
+    <Compile Include="Platform/Media/MediaLibrary.Default.cs" />
+    <Compile Include="Platform/Media/Video.Default.cs" />
+    <Compile Include="Platform/Media/VideoPlayer.Default.cs" />
+  </ItemGroup>
+</Project>

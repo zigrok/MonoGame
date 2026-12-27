@@ -18,40 +18,32 @@ namespace Microsoft.Xna.Framework.Input
             return 4;
         }
 
-        static bool IndexIsUsed (GCControllerPlayerIndex index)
+        private static void AssignIndex(GCControllerPlayerIndex index)
         {
-            foreach (var ctrl in GCController.Controllers)
-                if (ctrl.PlayerIndex==(int)index) return true;
-
-            return false;
-        }
-
-        static void AssingIndex(GCControllerPlayerIndex index) {
-            if (IndexIsUsed(index))
-                return;
+            // Check all existing assignments before claiming an unassigned device.
+            GCController available = null;
             foreach (var controller in GCController.Controllers)
             {
-                if (controller.PlayerIndex == (int)index)
-                    break;
-                if (controller.PlayerIndex == (int)GCControllerPlayerIndex.Unset)
-                {
-                    controller.PlayerIndex = (int)index;
-                    break;
-                }
+                if (controller.PlayerIndex == index)
+                    return;
+                if (controller.PlayerIndex == GCControllerPlayerIndex.Unset && available == null)
+                    available = controller;
             }
+            if (available != null)
+                available.PlayerIndex = index;
         }
 
         private static GamePadCapabilities PlatformGetCapabilities(int index)
         {
             var ind = (GCControllerPlayerIndex)index;
 
-            AssingIndex(ind);
+            AssignIndex(ind);
 
             foreach (var controller in GCController.Controllers)
             {
                 if (controller == null)
                     continue;
-                if (controller.PlayerIndex == (int)ind)
+                if (controller.PlayerIndex == ind)
                     return GetCapabilities(controller);
             }
             return new GamePadCapabilities { IsConnected = false };
@@ -75,14 +67,14 @@ namespace Microsoft.Xna.Framework.Input
             float leftTriggerValue = 0;
             float rightTriggerValue = 0;
 
-            AssingIndex(ind);
+            AssignIndex(ind);
 
             foreach  (var controller in GCController.Controllers) {
 
                 if (controller == null)
                     continue;
 
-                if (controller.PlayerIndex != (int)ind)
+                if (controller.PlayerIndex != ind)
                     continue;
 
                 // validate controller has a valid input profile before reporting as connected
