@@ -10,6 +10,21 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!-- Explicit local build only. Do not publish with the standard framework matrix. -->
+  <PropertyGroup Condition="'$(PackLocalTvOS)' == 'true'">
+    <IsPackable>true</IsPackable>
+    <PackageId>Zigrok.MonoGame.Framework.tvOS</PackageId>
+    <Version>3.8.5-preview.1.tvos.1</Version>
+    <AssemblyVersion>3.8.5.0</AssemblyVersion>
+    <RepositoryUrl>https://github.com/zigrok/MonoGame</RepositoryUrl>
+    <Description>Experimental MonoGame framework for tvOS with UIKit and OpenGL ES.</Description>
+    <PackageReadmeFile>tvOS.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PackLocalTvOS)' == 'true'">
+    <None Include="../LICENSE.txt;../THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+    <None Update="tvOS.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <Import Project="AppleMobile.targets" />
   <ItemGroup>
     <!-- The Apple SDK flattens resource paths. Preserve the names used by EffectResource. -->

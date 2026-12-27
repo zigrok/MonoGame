@@ -2,8 +2,18 @@
 
 With the .NET 10 tvOS workload for SDK 27.3 and matching Xcode installed, run
 `dotnet build MonoGame.Framework/MonoGame.Framework.tvOS.csproj -c Release`.
-This is a source-only class library for project references. It is excluded from
-package publication and makes no change to the default build matrix.
+The project stays outside the default package matrix. To test another
+application with a local feed, run the following from the repository root.
+
+```sh
+dotnet pack MonoGame.Framework/MonoGame.Framework.tvOS.csproj -c Release \
+  -p:PackLocalTvOS=true -o Artifacts/local-tvos
+```
+
+Use an isolated NuGet cache and add that folder as a restore source for
+`Zigrok.MonoGame.Framework.tvOS` version `3.8.5-preview.1.tvos.1`.
+The package contains the managed assembly, license and third-party notices.
+Keep this experimental build local.
 
 The target shares UIKit and OpenGL ES with iOS, binds the system OpenAL
 framework instead of importing iOS native binaries, and uses the GameController
