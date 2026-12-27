@@ -16,7 +16,7 @@ namespace Microsoft.Xna.Framework.Input
         internal static void QueueMenuPress()
         {
             var controller = GCController.Current
-                ?? GCController.Controllers.FirstOrDefault(c => c.MicroGamepad != null)
+                ?? GCController.Controllers.FirstOrDefault(c => c.ExtendedGamepad == null && c.MicroGamepad != null)
                 ?? GCController.Controllers.FirstOrDefault();
             if (controller != null)
                 PendingMenus.GetOrCreateValue(controller);
@@ -87,7 +87,8 @@ namespace Microsoft.Xna.Framework.Input
                     continue;
 
                 var pad = controller.ExtendedGamepad;
-                var remote = controller.MicroGamepad;
+                // The simulator can alias both properties to one extended profile.
+                var remote = pad == null ? controller.MicroGamepad : null;
                 var legacy = pad == null && remote == null ? controller.Gamepad : null;
                 if (pad == null && legacy == null && remote == null)
                     continue;

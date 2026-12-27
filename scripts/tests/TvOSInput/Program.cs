@@ -3,6 +3,8 @@ global using MathHelper = System.Math;
 using Microsoft.Xna.Framework.Input;
 using GameController;
 
+if (args.Length == 1) EffectManifest.Verify(args[0]);
+
 var remote = new GCController { MicroGamepad = new() };
 var pad = new GCController { ExtendedGamepad = new() };
 GCController.Controllers = [pad, remote];
@@ -41,7 +43,8 @@ namespace GameController
         public static GCController[] Controllers;
         public static GCController Current;
         public GCControllerPlayerIndex PlayerIndex = GCControllerPlayerIndex.Unset;
-        public Profile ExtendedGamepad, MicroGamepad;
+        public Profile ExtendedGamepad;
+        public Profile MicroGamepad { get => ExtendedGamepad == null ? field : throw new InvalidCastException(); set; }
         public Profile Gamepad => null;
     }
     class Profile

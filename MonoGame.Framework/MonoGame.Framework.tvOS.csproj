@@ -12,6 +12,9 @@
 
   <Import Project="AppleMobile.targets" />
   <ItemGroup>
+    <!-- The Apple SDK flattens resource paths. Preserve the names used by EffectResource. -->
+    <EmbeddedResource Update="Platform/Graphics/Effect/Resources/*.ogl.mgfxo"
+                      LogicalName="Microsoft.Xna.Framework.Platform.Graphics.Effect.Resources.%(Filename)%(Extension)" />
     <!-- File system watching is unavailable on tvOS. -->
     <Compile Remove="Graphics/Effect/EffectHotReloadService.cs" />
     <Compile Include="Platform/Input/GamePad.tvOS.cs" />
