@@ -191,7 +191,7 @@ namespace Microsoft.Xna.Framework
                         }
                         else
                         {
-                            Microsoft.Xna.Framework.Input.GamePad.MenuPressed = true;
+                            Microsoft.Xna.Framework.Input.GamePad.QueueMenuPress();
                         }
                     }
                     else

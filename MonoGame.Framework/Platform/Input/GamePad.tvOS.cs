@@ -2,16 +2,25 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 using GameController;
-using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Linq;
-using UIKit;
-using System;
 
 namespace Microsoft.Xna.Framework.Input
 {
     static partial class GamePad
     {
-        internal static bool MenuPressed = false;
+        // UIPress has no player index. Capture the active device when UIKit
+        // delivers the event, before polling another slot can consume it.
+        private static readonly ConditionalWeakTable<GCController, object> PendingMenus = new();
+
+        internal static void QueueMenuPress()
+        {
+            var controller = GCController.Current
+                ?? GCController.Controllers.FirstOrDefault(c => c.MicroGamepad != null)
+                ?? GCController.Controllers.FirstOrDefault();
+            if (controller != null)
+                PendingMenus.GetOrCreateValue(controller);
+        }
 
         private static int PlatformGetMaxNumberOfGamePads ()
         {
@@ -54,7 +63,7 @@ namespace Microsoft.Xna.Framework.Input
             var ind = (GCControllerPlayerIndex)index;
 
 
-            var buttons = new List<Buttons>();
+            var buttons = Buttons.None;
             bool connected = false;
             ButtonState Up = ButtonState.Released;
             ButtonState Down = ButtonState.Released;
@@ -77,79 +86,95 @@ namespace Microsoft.Xna.Framework.Input
                 if (controller.PlayerIndex != ind)
                     continue;
 
-                // validate controller has a valid input profile before reporting as connected
-                if (controller.ExtendedGamepad == null && controller.Gamepad == null && controller.MicroGamepad == null)
+                var pad = controller.ExtendedGamepad;
+                var remote = controller.MicroGamepad;
+                var legacy = pad == null && remote == null ? controller.Gamepad : null;
+                if (pad == null && legacy == null && remote == null)
                     continue;
 
                 connected = true;
-                if (MenuPressed)
+                if (PendingMenus.Remove(controller))
+                    buttons |= pad != null ? Buttons.Start : Buttons.Back;
+
+                if (pad != null)
                 {
-                    buttons.Add(Buttons.Back);
-                    MenuPressed = false;
+                    if (pad.ButtonA.IsPressed)
+                        buttons |= Buttons.A;
+                    if (pad.ButtonB.IsPressed)
+                        buttons |= Buttons.B;
+                    if (pad.ButtonX.IsPressed)
+                        buttons |= Buttons.X;
+                    if (pad.ButtonY.IsPressed)
+                        buttons |= Buttons.Y;
+
+                    if (pad.LeftShoulder.IsPressed)
+                        buttons |= Buttons.LeftShoulder;
+                    if (pad.RightShoulder.IsPressed)
+                        buttons |= Buttons.RightShoulder;
+
+                    if (pad.ButtonMenu.IsPressed)
+                        buttons |= Buttons.Start;
+                    if (pad.ButtonOptions?.IsPressed == true)
+                        buttons |= Buttons.Back;
+                    if (pad.LeftThumbstickButton?.IsPressed == true)
+                        buttons |= Buttons.LeftStick;
+                    if (pad.RightThumbstickButton?.IsPressed == true)
+                        buttons |= Buttons.RightStick;
+                    if (pad.LeftTrigger.IsPressed)
+                        buttons |= Buttons.LeftTrigger;
+                    if (pad.RightTrigger.IsPressed)
+                        buttons |= Buttons.RightTrigger;
+
+                    Up = pad.DPad.Up.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Down = pad.DPad.Down.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Left = pad.DPad.Left.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Right = pad.DPad.Right.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+
+                    leftThumbStickPosition.X = pad.LeftThumbstick.XAxis.Value;
+                    leftThumbStickPosition.Y = pad.LeftThumbstick.YAxis.Value;
+
+                    rightThumbStickPosition.X = pad.RightThumbstick.XAxis.Value;
+                    rightThumbStickPosition.Y = pad.RightThumbstick.YAxis.Value;
+
+                    leftTriggerValue = pad.LeftTrigger.Value;
+                    rightTriggerValue = pad.RightTrigger.Value;
                 }
-
-                if (controller.ExtendedGamepad != null)
+                else if (legacy != null)
                 {
-                    if (controller.ExtendedGamepad.ButtonA.IsPressed == true && !buttons.Contains (Buttons.A))
-                        buttons.Add(Buttons.A);
-                    if (controller.ExtendedGamepad.ButtonB.IsPressed == true && !buttons.Contains (Buttons.B))
-                        buttons.Add(Buttons.B);
-                    if (controller.ExtendedGamepad.ButtonX.IsPressed == true && !buttons.Contains (Buttons.X))
-                        buttons.Add(Buttons.X);
-                    if (controller.ExtendedGamepad.ButtonY.IsPressed == true && !buttons.Contains (Buttons.Y))
-                        buttons.Add(Buttons.Y);
-
-                    if (controller.ExtendedGamepad.LeftShoulder.IsPressed == true && !buttons.Contains (Buttons.LeftShoulder))
-                        buttons.Add (Buttons.LeftShoulder);
-                    if (controller.ExtendedGamepad.RightShoulder.IsPressed == true && !buttons.Contains (Buttons.RightShoulder))
-                        buttons.Add (Buttons.RightShoulder);
-
-                    Up = controller.ExtendedGamepad.DPad.Up.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Down = controller.ExtendedGamepad.DPad.Down.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Left = controller.ExtendedGamepad.DPad.Left.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Right = controller.ExtendedGamepad.DPad.Right.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-
-                    leftThumbStickPosition.X = controller.ExtendedGamepad.LeftThumbstick.XAxis.Value;
-                    leftThumbStickPosition.Y = controller.ExtendedGamepad.LeftThumbstick.YAxis.Value;
-
-                    rightThumbStickPosition.X = controller.ExtendedGamepad.RightThumbstick.XAxis.Value;
-                    rightThumbStickPosition.Y = controller.ExtendedGamepad.RightThumbstick.YAxis.Value;
-
-                    leftTriggerValue = controller.ExtendedGamepad.LeftTrigger.Value;
-                    rightTriggerValue = controller.ExtendedGamepad.RightTrigger.Value;
-                }
-                else if (controller.Gamepad != null)
-                {
-                    if (controller.Gamepad.ButtonA.IsPressed == true && !buttons.Contains (Buttons.A))
-                        buttons.Add(Buttons.A);
-                    if (controller.Gamepad.ButtonB.IsPressed == true && !buttons.Contains (Buttons.B))
-                        buttons.Add(Buttons.B);
-                    if (controller.Gamepad.ButtonX.IsPressed == true && !buttons.Contains (Buttons.X))
-                        buttons.Add(Buttons.X);
-                    if (controller.Gamepad.ButtonY.IsPressed == true && !buttons.Contains (Buttons.Y))
-                        buttons.Add(Buttons.Y);
-                    Up = controller.Gamepad.DPad.Up.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Down = controller.Gamepad.DPad.Down.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Left = controller.Gamepad.DPad.Left.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Right = controller.Gamepad.DPad.Right.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    if (legacy.ButtonA.IsPressed)
+                        buttons |= Buttons.A;
+                    if (legacy.ButtonB.IsPressed)
+                        buttons |= Buttons.B;
+                    if (legacy.ButtonX.IsPressed)
+                        buttons |= Buttons.X;
+                    if (legacy.ButtonY.IsPressed)
+                        buttons |= Buttons.Y;
+                    if (legacy.LeftShoulder.IsPressed)
+                        buttons |= Buttons.LeftShoulder;
+                    if (legacy.RightShoulder.IsPressed)
+                        buttons |= Buttons.RightShoulder;
+                    Up = legacy.DPad.Up.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Down = legacy.DPad.Down.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Left = legacy.DPad.Left.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Right = legacy.DPad.Right.IsPressed ? ButtonState.Pressed : ButtonState.Released;
 
                 }
-                else if (controller.MicroGamepad != null)
+                else if (remote != null)
                 {
-                    if (controller.MicroGamepad.ButtonA.IsPressed == true && !buttons.Contains (Buttons.A))
-                        buttons.Add(Buttons.A);
-                    if (controller.MicroGamepad.ButtonX.IsPressed == true && !buttons.Contains (Buttons.X))
-                        buttons.Add(Buttons.X);
-                    Up = controller.MicroGamepad.Dpad.Up.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Down = controller.MicroGamepad.Dpad.Down.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Left = controller.MicroGamepad.Dpad.Left.IsPressed ? ButtonState.Pressed : ButtonState.Released;
-                    Right = controller.MicroGamepad.Dpad.Right.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    if (remote.ButtonA.IsPressed)
+                        buttons |= Buttons.A;
+                    if (remote.ButtonX.IsPressed)
+                        buttons |= Buttons.X;
+                    Up = remote.Dpad.Up.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Down = remote.Dpad.Down.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Left = remote.Dpad.Left.IsPressed ? ButtonState.Pressed : ButtonState.Released;
+                    Right = remote.Dpad.Right.IsPressed ? ButtonState.Pressed : ButtonState.Released;
                 }
             }
             var state = new GamePadState(
                 new GamePadThumbSticks(leftThumbStickPosition, rightThumbStickPosition, leftDeadZoneMode, rightDeadZoneMode),
                 new GamePadTriggers(leftTriggerValue, rightTriggerValue),
-                new GamePadButtons(buttons.ToArray()),
+                new GamePadButtons(buttons),
                 new GamePadDPad (Up, Down, Left, Right));
             state.IsConnected = connected;
             return state;
@@ -175,7 +200,10 @@ namespace Microsoft.Xna.Framework.Input
                 capabilities.HasBButton = true;
                 capabilities.HasXButton = true;
                 capabilities.HasYButton = true;
-                capabilities.HasBackButton = true;
+                capabilities.HasBackButton = controller.ExtendedGamepad.ButtonOptions != null;
+                capabilities.HasStartButton = true;
+                capabilities.HasLeftStickButton = controller.ExtendedGamepad.LeftThumbstickButton != null;
+                capabilities.HasRightStickButton = controller.ExtendedGamepad.RightThumbstickButton != null;
                 capabilities.HasDPadUpButton = true;
                 capabilities.HasDPadDownButton = true;
                 capabilities.HasDPadLeftButton = true;
@@ -189,7 +217,7 @@ namespace Microsoft.Xna.Framework.Input
                 capabilities.HasRightXThumbStick = true;
                 capabilities.HasRightYThumbStick = true;
             }
-            else if (controller.Gamepad != null)
+            else if (controller.MicroGamepad == null && controller.Gamepad != null)
             {
                 capabilities.IsConnected = true;
                 capabilities.HasAButton = true;

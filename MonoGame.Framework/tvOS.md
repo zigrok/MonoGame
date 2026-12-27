@@ -15,3 +15,8 @@ and video use the default stubs and should be treated as unsupported.
 A library build does not exercise the application bundle or AOT linker. Before
 distribution, test context creation, content loading, streamed audio, controller
 reconnection, remote Menu handling and suspend/resume on a simulator and device.
+
+Run `dotnet run --project scripts/tests/TvOSInput` on a .NET 10 host to check
+the adapter with simulated controller profiles. UIKit Menu events use the
+current controller when available. Micro profiles report Back. Extended
+profiles report Start for Menu and Back for Options.
